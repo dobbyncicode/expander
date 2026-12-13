@@ -97,6 +97,12 @@ check("empty fill", EX.template.render("[{{fill:Rush|checkbox}}]", { fills: { Ru
 check("snippet include", EX.template.render("{{snippet:;sig}}!", { resolve }).text, "Alex!");
 check("nested include", EX.template.render("{{snippet:;nested}}", { resolve }).text, "Hi Alex");
 
+const bareResolve = (abbr) => {
+    const hit = EX.trigger.matchAbbr([{ abbr: ";sig", body: "Alex" }], abbr);
+    return hit ? hit.body : null;
+};
+check("snippet include bare reference", EX.template.render("{{snippet:sig}}!", { resolve: bareResolve }).text, "Alex!");
+
 const includeFail = EX.template.render("{{snippet:;missing}}", { resolve });
 check("missing include errors", includeFail.ok, false);
 const cycle = EX.template.render("{{snippet:;loop}}", { resolve });
@@ -182,6 +188,11 @@ check("case sensitive miss", EX.trigger.lookup(index, "zed"), null);
 check("case sensitive hit", EX.trigger.lookup(index, "Zed").body, "two");
 check("duplicate keeps first", EX.trigger.lookup(index, ";dup").body, "first");
 check("lookup miss", EX.trigger.lookup(index, "nope"), null);
+check("matchAbbr exact with prefix", EX.trigger.matchAbbr(lib, ";sig").body, "one");
+check("matchAbbr bare call finds prefixed snippet", EX.trigger.matchAbbr(lib, "sig").body, "one");
+check("matchAbbr prefixed call finds bare snippet", EX.trigger.matchAbbr(lib, ";Zed").body, "two");
+check("matchAbbr ignores case", EX.trigger.matchAbbr(lib, "SIG").body, "one");
+check("matchAbbr miss", EX.trigger.matchAbbr(lib, "nope"), null);
 
 const pool = [
     { abbr: ";sig", name: "Email signature", body: "b1", createdAt: 1 },
@@ -203,7 +214,7 @@ checkDeep("trigger window plain", EX.trigger.triggerWindow({ word: "sig", start:
 checkDeep("trigger window just ;", EX.trigger.triggerWindow({ word: ";", start: 0 }), { query: "", start: 0, anchored: true });
 checkDeep("helper fn match", EX.template.matchHelpers("mo", EX.template.FN_HELPERS).map((h) => h.tag), ["money"]);
 checkDeep("helper token match", EX.template.matchHelpers("date", EX.template.HELPERS).map((h) => h.tag), ["fill", "date"]);
-check("helper browse all", EX.template.matchHelpers("", EX.template.FN_HELPERS).length, 19);
+check("helper browse all", EX.template.matchHelpers("", EX.template.FN_HELPERS).length, 22);
 check("helper rank order", EX.template.matchHelpers("round", EX.template.FN_HELPERS)[0].tag, "round");
 checkDeep("fill defs scan set expressions", EX.template.fillDefs("{{set t = num(Hours) * 2}}Total {{= t}}"), [{ name: "Hours", type: "text", options: [], def: "" }]);
 checkDeep("fill defs keep explicit defaults", EX.template.fillDefs("{{set t = num(Rate)}}{{fill:Rate|20}}{{= t}}"), [{ name: "Rate", type: "text", options: [], def: "20" }]);

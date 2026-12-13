@@ -3,7 +3,7 @@
 Snippet expander with a dashboard and a Chrome extension. Start typing an abbreviation, pick from the suggestion list, Tab to insert.
 
 - Snippets only: no notes, no AI, no clipboard history.
-- Fill-ins (`{{fill:Client}}`), tokens (`{{date}}`, `{{clipboard}}`, `{{cursor}}`), includes (`{{snippet:;sig}}`).
+- Fill-ins (`{{fill:Client}}`), tokens (`{{date}}`, `{{clipboard}}`, `{{cursor}}`), includes (`{{snippet:abbr}}`).
 - Own small expression language: arithmetic, comparisons, string helpers, `{{set}}`, `{{if}}`/`{{elseif}}`/`{{else}}`.
 - Plain or formatted bodies. Tick **Formatted** next to Body to write HTML (`<strong>`, `<ul>`, `<a href>`); expansion keeps the markup in rich editors and strips tags in plain fields.
 - Same trigger rules as that other app: the word expands when the delimiter (space, tab, enter, punctuation) is typed. Per-snippet case sensitivity, per-site blocklist.
@@ -11,7 +11,7 @@ Snippet expander with a dashboard and a Chrome extension. Start typing an abbrev
 
 ## Triggering
 
-Type anywhere and matches surface as you type — the `;` is a search key, not a required prefix:
+Type anywhere and matches surface as you type — the `;` is a search key, not a required prefix. No prefix is enforced at all: many people put a `;` (or similar) in front of abbreviations purely as a marker, so ordinary words do not expand by accident later; bare abbreviations like `sig` work the same way:
 
 - `sig` suggests **Email signature (`;sig`)**; keep typing to filter.
 - `;` alone opens the list, then filters as you type.
@@ -53,7 +53,7 @@ The dashboard is the same file in both cases; the storage backend is picked at r
 | `{{date:MMMM D, YYYY}}` / `{{time:HH:mm}}` | formatted date and clock |
 | `{{clipboard}}` | clipboard contents at expansion time |
 | `{{cursor}}` | caret placement after insertion |
-| `{{snippet:;sig}}` | inline another snippet |
+| `{{snippet:abbr}}` | inline another snippet by its abbreviation (leading punctuation in the reference is optional) |
 | `{{random:a,b}}`, `{{uuid}}` | pick one, or a fresh id |
 | `{{set x = 2 + 3}}` | store a variable |
 | `{{= x * 2}}` | print an expression |

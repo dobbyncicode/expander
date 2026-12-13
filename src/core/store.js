@@ -298,7 +298,7 @@
         if (!db) return null;
         const exact = db.snippets.find((s) => s.abbr === abbr);
         if (exact) return exact;
-        return matchAbbr(db.snippets, abbr);
+        return EX.trigger.matchAbbr(db.snippets, abbr);
     }
 
     function createSnippet(partial) {
