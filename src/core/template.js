@@ -165,11 +165,33 @@
 
     function fillDefs(ast) {
         const defs = [];
+        const setVars = new Set();
+        const exprs = [];
+
         walk(ast, (node) => {
+            if (node.type === "set") {
+                setVars.add(node.name);
+                exprs.push(node.expr);
+                return;
+            }
             if (node.type !== "out") return;
             const def = parseFillTag(node.tag);
             if (def && !defs.some((d) => d.name === def.name)) defs.push(def);
+            if (node.tag.trim().startsWith("=")) exprs.push(node.tag.trim().slice(1));
         });
+        walk(ast, (node) => {
+            if (node.type === "if") for (const branch of node.branches) exprs.push(branch.cond);
+        });
+
+        /* --- [ i ] - fills referenced only inside expressions ({{set rate = num(Rate)}}) still need a form field - */
+        const reserved = new Set(["true", "false", "null", "undefined"].concat(EX.expr.funcNames));
+        for (const src of exprs) {
+            const clean = String(src).replace(/"(?:[^"\\]|\\.)*"/g, " ").replace(/'(?:[^'\\]|\\.)*'/g, " ");
+            for (const ident of clean.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []) {
+                if (setVars.has(ident) || reserved.has(ident)) continue;
+                if (!defs.some((d) => d.name === ident)) defs.push({ name: ident, type: "text", options: [], def: "" });
+            }
+        }
         return defs;
     }
 

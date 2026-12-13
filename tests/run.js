@@ -205,6 +205,10 @@ checkDeep("helper fn match", EX.template.matchHelpers("mo", EX.template.FN_HELPE
 checkDeep("helper token match", EX.template.matchHelpers("date", EX.template.HELPERS).map((h) => h.tag), ["fill", "date"]);
 check("helper browse all", EX.template.matchHelpers("", EX.template.FN_HELPERS).length, 19);
 check("helper rank order", EX.template.matchHelpers("round", EX.template.FN_HELPERS)[0].tag, "round");
+checkDeep("fill defs scan set expressions", EX.template.fillDefs("{{set t = num(Hours) * 2}}Total {{= t}}"), [{ name: "Hours", type: "text", options: [], def: "" }]);
+checkDeep("fill defs keep explicit defaults", EX.template.fillDefs("{{set t = num(Rate)}}{{fill:Rate|20}}{{= t}}"), [{ name: "Rate", type: "text", options: [], def: "20" }]);
+check("fill defs skip strings and funcs", EX.template.fillDefs('{{set s = replace("a b", "a", "x")}}{{= s}}').length, 0);
+checkDeep("fill defs scan if conds", EX.template.fillDefs("{{if Amount > 5}}big{{/if}}"), [{ name: "Amount", type: "text", options: [], def: "" }]);
 
 check("host block exact", EX.trigger.hostBlocked("github.com", "github.com"), true);
 check("host block suffix", EX.trigger.hostBlocked("gist.github.com", "github.com"), true);

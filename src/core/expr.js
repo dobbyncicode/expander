@@ -329,5 +329,6 @@
         truthy: truthy,
         formatValue: formatValue,
         fmtDate: fmtDate,
+        funcNames: Object.keys(FUNCS),
     };
 })(typeof globalThis !== "undefined" ? globalThis : this);

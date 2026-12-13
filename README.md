@@ -23,7 +23,7 @@ Type anywhere and matches surface as you type — the `;` is a search key, not a
 
 In the dashboard body editor the same popup turns into autocomplete: typing `{{` lists the snippet-language tokens (`{{fill:Name}}`, `{{date:…}}`, `{{clipboard}}`…), `{{= ` lists expression helpers (`money()`, `addDays()`…), and `{{snippet:` completes abbreviations. Tab completes and closes the braces.
 
-Suggestions can be turned off in Settings ("Suggest snippets while typing") — full-abbreviation + delimiter keeps working either way.
+Suggestions can be turned off in Settings ("Suggest snippets while typing") — full-abbreviation + delimiter keeps working either way. Settings also holds the per-site blocklist and JSON export/import of the library.
 
 ## Run the dashboard
 

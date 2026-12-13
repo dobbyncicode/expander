@@ -789,6 +789,40 @@ button {
     line-height: 1.5;
 }
 
+.settings-label {
+    margin: 14px 0 6px;
+    color: var(--muted);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.settings-label:first-child {
+    margin-top: 0;
+}
+
+.settings-check {
+    flex-direction: row;
+    justify-content: flex-start;
+    align-items: center;
+    gap: 8px;
+    color: var(--ink);
+    font-size: 12.5px;
+}
+
+.settings-check > span {
+    color: inherit;
+    font-size: inherit;
+}
+
+.settings-check input {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
 .field-error {
     color: var(--danger);
     font-size: 11px;

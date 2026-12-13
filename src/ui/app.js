@@ -1032,19 +1032,6 @@
     function openSettings() {
         const content = el("div", {});
 
-        const themeSelect = el(
-            "select",
-            {},
-            el("option", { value: "system", text: "Match the system" }),
-            el("option", { value: "light", text: "Light" }),
-            el("option", { value: "dark", text: "Dark" })
-        );
-        themeSelect.value = EX.store.settings().theme || "system";
-        themeSelect.addEventListener("change", () => {
-            EX.store.setSetting("theme", themeSelect.value);
-            applyTheme();
-        });
-
         const hosts = el("textarea", { spellcheck: "false", placeholder: "example.com\n*.example.org" });
         hosts.value = EX.store.settings().excludedHosts || "";
         hosts.addEventListener("input", () => EX.store.setSetting("excludedHosts", hosts.value));
@@ -1086,15 +1073,13 @@
 
         const importBtn = button("Import JSON", () => file.click());
 
+        const sectionLabel = (text) => el("div", { class: "settings-label", text: text });
+
         content.append(
-            el("label", { class: "field" }, el("span", { text: "Theme" }), themeSelect),
-            el("label", { class: "field check" }, el("span", { text: "Suggest snippets while typing (extension)" }), suggestBox),
-            el(
-                "label",
-                { class: "field" },
-                el("span", { text: "Never expand on these sites (extension)" }),
-                hosts
-            ),
+            sectionLabel("Expansion \u00b7 extension"),
+            el("label", { class: "field check settings-check" }, el("span", { text: "Suggest snippets while typing" }), suggestBox),
+            el("label", { class: "field" }, el("span", { text: "Never expand on these sites" }), hosts),
+            sectionLabel("Library"),
             el("div", { class: "row-actions" }, exportBtn, importBtn, file)
         );
 
