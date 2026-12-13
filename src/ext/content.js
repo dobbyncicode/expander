@@ -75,15 +75,33 @@
         }
         .head {
             display: flex;
-            justify-content: space-between;
-            padding: 5px 10px;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 8px;
             border-bottom: 1px solid #e6e1d8;
             color: #6d675f;
             font-size: 10px;
             letter-spacing: 0.05em;
             text-transform: uppercase;
         }
-        .head b { color: #b8461b; font-weight: 600; }
+        .head b { color: #b8461b; font-weight: 600; margin-left: auto; }
+        .tabs {
+            display: flex;
+            gap: 2px;
+            overflow-x: auto;
+            scrollbar-width: none;
+            min-width: 0;
+        }
+        .tabs::-webkit-scrollbar { display: none; }
+        .tab {
+            flex: none;
+            padding: 2px 6px;
+            border-radius: 2px;
+            color: #6d675f;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .tab[data-on] { background: #f7e4da; color: #b8461b; font-weight: 600; }
         .list { max-height: 232px; overflow: auto; padding: 3px; }
         .item {
             display: flex;
@@ -122,6 +140,7 @@
         :host([data-theme="dark"]) .head { color: #9a938a; border-color: #322f2b; }
         :host([data-theme="dark"]) .head b,
         :host([data-theme="dark"]) .abbr { color: #e2703d; }
+        :host([data-theme="dark"]) .tab[data-on] { background: #2c1d15; color: #e2703d; }
         :host([data-theme="dark"]) .item[data-on] { background: #2c1d15; }
         :host([data-theme="dark"]) .name { color: #eae6df; }
         :host([data-theme="dark"]) .foot { color: #9a938a; border-color: #322f2b; }
@@ -159,22 +178,22 @@
         wrap.className = "wrap";
         const head = document.createElement("div");
         head.className = "head";
-        const title = document.createElement("span");
-        title.textContent = "Snippets";
+        const tabs = document.createElement("div");
+        tabs.className = "tabs";
         const count = document.createElement("b");
-        head.append(title, count);
+        head.append(tabs, count);
         const list = document.createElement("div");
         list.className = "list";
         const foot = document.createElement("div");
         foot.className = "foot";
-        foot.textContent = "Tab insert \u00b7 \u2191\u2193 pick \u00b7 \u2190\u2192 group \u00b7 Esc close";
+        foot.textContent = "Tab insert \u00b7 \u2191\u2193 pick \u00b7 Esc close";
 
         wrap.append(head, list, foot);
         shadow.append(wrap);
         if (styleNode) shadow.prepend(styleNode);
         document.documentElement.append(host);
 
-        panel = { host: host, wrap: wrap, list: list, count: count, title: title, items: [], active: 0, state: null };
+        panel = { host: host, wrap: wrap, list: list, count: count, tabs: tabs, head: head, foot: foot, items: [], active: 0, state: null };
         return panel;
     }
 
@@ -202,22 +221,14 @@
     }
 
     function panelGroups() {
-        const groups = [
-            { name: "All snippets", test: () => true },
-            { name: "Favorites", test: (s) => !!s.favorite },
-        ];
+        const groups = [{ name: "All", test: () => true }];
         for (const folder of folders) {
             groups.push({ name: folder.name || "Folder", test: (s) => s.folderId === folder.id });
         }
-        groups.push({ name: "Template helpers", helpers: true });
         return groups;
     }
 
     function itemsFor(group, query) {
-        if (group.helpers) {
-            const all = EX.template.HELPERS.concat(EX.template.FN_HELPERS);
-            return EX.template.matchHelpers(query, all).map((h) => ({ kind: "helper", tag: h.tag, label: h.label, detail: h.detail, text: h.text, back: h.back || 0 }));
-        }
         return EX.trigger.suggest(snippets.filter(group.test), query, 6).map((s) => ({ kind: "snippet", snippet: s }));
     }
 
@@ -243,12 +254,11 @@
 
             const abbr = document.createElement("span");
             abbr.className = "abbr";
-            abbr.textContent = item.kind === "helper" ? item.tag : item.snippet.abbr;
+            abbr.textContent = item.snippet.abbr;
 
             const name = document.createElement("span");
             name.className = "name";
-            name.textContent = item.kind === "helper" ? item.label : item.snippet.name || "Untitled snippet";
-            if (item.kind === "helper") name.title = item.label + " \u2014 " + item.detail;
+            name.textContent = item.snippet.name || "Untitled snippet";
 
             row.append(abbr, name);
             row.setAttribute("data-expand-row", "1");
@@ -266,6 +276,28 @@
         p.count.textContent = items.length + (items.length === 1 ? " match" : " matches");
     }
 
+    function paintTabs(groups, groupIndex) {
+        const p = panel;
+        p.tabs.textContent = "";
+        if (groups.length < 2) {
+            p.head.style.display = "none";
+            return;
+        }
+        p.head.style.display = "";
+        groups.forEach((group, i) => {
+            const tab = document.createElement("div");
+            tab.className = "tab";
+            if (i === groupIndex) tab.setAttribute("data-on", "");
+            tab.textContent = group.name;
+            tab.addEventListener("mousedown", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                switchTab(i);
+            });
+            p.tabs.append(tab);
+        });
+    }
+
     function showSuggest(target, before, items, groups, groupIndex, pinned) {
         const p = ensurePanel();
         if (isDark() !== (p.host.dataset.theme === "dark")) {
@@ -275,8 +307,9 @@
 
         p.state = { target: target, before: before, items: items, groups: groups, groupIndex: groupIndex, query: before.word || "", pinned: pinned };
         p.active = 0;
+        paintTabs(groups, groupIndex);
         paintRows(items);
-        p.title.textContent = groups[groupIndex].name;
+        p.foot.textContent = groups.length > 1 ? "Tab insert \u00b7 \u2191\u2193 pick \u00b7 \u2190\u2192 tabs \u00b7 Esc close" : "Tab insert \u00b7 \u2191\u2193 pick \u00b7 Esc close";
         p.host.style.display = "";
         placePanel(target);
     }
@@ -324,46 +357,27 @@
         showSuggest(target, before, items, groups, groupIndex, pinned && !items.length);
     }
 
-    function cycleGroup(dir) {
+    function switchTab(index) {
         if (!panel || !panel.state) return;
         const state = panel.state;
-        const count = state.groups.length;
-        state.groupIndex = ((state.groupIndex + dir) % count + count) % count;
+        if (state.groups.length < 2 || index === state.groupIndex) return;
+        state.groupIndex = index;
 
         const items = itemsFor(state.groups[state.groupIndex], state.query);
         state.items = items;
         state.pinned = items.length === 0;
         panel.active = 0;
+        paintTabs(state.groups, state.groupIndex);
         paintRows(items);
-        panel.title.textContent = state.groups[state.groupIndex].name;
         placePanel(state.target);
     }
 
-    function insertHelper(item) {
+    function cycleGroup(dir) {
         if (!panel || !panel.state) return;
         const state = panel.state;
-        const target = state.target;
-        const before = state.before;
-
-        suppressOnce = true;
-        hideSuggest();
-
-        const isField = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
-        if (isField) {
-            EX.trigger.insertIntoField(target, before.start, before.end, item.text);
-            if (item.back) {
-                const caret = before.start + item.text.length - item.back;
-                try {
-                    target.setSelectionRange(caret, caret);
-                } catch (err) {
-                    /* some inputs disallow selection */
-                }
-            }
-            return;
-        }
-
-        EX.trigger.insertIntoEditable(before.node, before.start, before.end, item.text);
-        if (item.back) EX.trigger.moveCaretBack(item.back);
+        const count = state.groups.length;
+        if (count < 2) return;
+        switchTab(((state.groupIndex + dir) % count + count) % count);
     }
 
     async function choose(index) {
@@ -371,11 +385,6 @@
         const state = panel.state;
         const item = state.items[index];
         if (!item) return;
-
-        if (item.kind === "helper") {
-            insertHelper(item);
-            return;
-        }
 
         suppressOnce = true;
         const anchor = EX.trigger.caretRectFor(state.target);
@@ -418,9 +427,13 @@
                 return;
             }
             if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-                event.preventDefault();
-                event.stopPropagation();
-                cycleGroup(event.key === "ArrowRight" ? 1 : -1);
+                if (panel.state.groups.length > 1) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cycleGroup(event.key === "ArrowRight" ? 1 : -1);
+                } else {
+                    hideSuggest();
+                }
                 return;
             }
             if (event.key === "Home" || event.key === "End") {

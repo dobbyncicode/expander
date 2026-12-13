@@ -600,23 +600,12 @@
         let suppress = false;
 
         function expandGroups() {
-            const list = [
-                { name: "All snippets", test: () => true },
-                { name: "Favorites", test: (s) => !!s.favorite },
-            ];
+            const list = [{ name: "All", test: () => true }];
             for (const folder of EX.store.folders()) list.push({ name: folder.name, test: (s) => s.folderId === folder.id });
-            list.push({ name: "Template helpers", helpers: true });
             return list;
         }
 
-        function helperItem(h) {
-            return { kind: "helper", tag: h.tag, label: h.label, detail: h.detail, text: h.text, back: h.back || 0 };
-        }
-
         function expandItems(group, query) {
-            if (group.helpers) {
-                return EX.template.matchHelpers(query, EX.template.HELPERS.concat(EX.template.FN_HELPERS)).map(helperItem);
-            }
             const pool = EX.store.snippets().filter((s) => s && s.abbr && s.body && group.test(s));
             return EX.trigger.suggest(pool, query, 8).map((s) => ({ kind: "snippet", snippet: s }));
         }
@@ -661,17 +650,33 @@
             host.style.left = Math.round(left) + "px";
         }
 
-        function paint(items, groupName) {
+        function paint(items) {
             rows = [];
             host.textContent = "";
-            if (groupName) host.append(el("div", { class: "suggest-head", text: groupName }));
+
+            if (mode === "expand" && state && state.groups.length > 1) {
+                const tabsRow = el("div", { class: "suggest-tabs" });
+                state.groups.forEach((group, i) => {
+                    const tab = el("div", { class: "suggest-tab" + (i === state.groupIndex ? " active" : ""), text: group.name });
+                    tab.addEventListener("mousedown", (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        switchTab(i);
+                    });
+                    tabsRow.append(tab);
+                });
+                tabsRow.append(el("span", { class: "suggest-count", text: items.length + (items.length === 1 ? " match" : " matches") }));
+                host.append(tabsRow);
+            }
+
             items.forEach((item, i) => {
-                const row = el("div", { class: "suggest-item" + (i === active ? " active" : "") });
+                const row = el("div", { class: "suggest-item" });
+                const isHelper = item.kind === "helper";
                 row.append(
-                    el("span", { class: "suggest-abbr", text: item.kind === "helper" ? item.tag : item.snippet.abbr }),
-                    el("span", { class: "suggest-name", text: item.kind === "helper" ? item.label : item.snippet.name || "Untitled" })
+                    el("span", { class: "suggest-abbr", text: isHelper ? item.tag : item.snippet.abbr }),
+                    el("span", { class: "suggest-name", text: isHelper ? item.label : item.snippet.name || "Untitled" })
                 );
-                if (item.kind === "helper") row.title = item.label + " \u2014 " + item.detail;
+                if (isHelper) row.title = item.label + " \u2014 " + item.detail;
                 row.addEventListener("mousedown", (event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -681,7 +686,8 @@
                 host.append(row);
                 rows.push(row);
             });
-            if (!items.length) host.append(el("div", { class: "suggest-empty", text: "no matches in this group" }));
+            if (!items.length) host.append(el("div", { class: "suggest-empty", text: "no matches in this tab" }));
+            if (rows[active]) rows[active].classList.add("active");
             host.style.display = "";
             position();
         }
@@ -725,7 +731,7 @@
                 }
                 state = { before: { start: ctx.start, end: ctx.end, node: null, word: ctx.query }, items: items, groupIndex: 0 };
                 active = 0;
-                paint(items, "");
+                paint(items);
                 return;
             }
 
@@ -745,19 +751,24 @@
             }
             state = { before: Object.assign(before, { start: win.start, word: win.query }), items: items, groups: gs, groupIndex: gi, query: win.query, pinned: pinned && !items.length };
             active = 0;
-            paint(items, gs[gi].name);
-            const all = document.querySelectorAll(".suggest-host");console.log("[dbg] after paint display=" + host.style.display + " kids=" + host.children.length + " mineParent=" + (host.parentNode === document.body) + " total=" + all.length + " other=" + (all[0] ? all[0].parentNode.id || all[0].parentNode.tagName : "none"));
+            paint(items);
+        }
+
+        function switchTab(index) {
+            if (!state || !state.groups || state.groups.length < 2 || index === state.groupIndex) return;
+            state.groupIndex = index;
+            const items = expandItems(state.groups[state.groupIndex], state.query);
+            state.items = items;
+            state.pinned = !items.length;
+            active = 0;
+            paint(items);
         }
 
         function cycle(dir) {
             if (!state || !state.groups) return;
             const count = state.groups.length;
-            state.groupIndex = (((state.groupIndex + dir) % count) + count) % count;
-            const items = expandItems(state.groups[state.groupIndex], state.query);
-            state.items = items;
-            state.pinned = !items.length;
-            active = 0;
-            paint(items, state.groups[state.groupIndex].name);
+            if (count < 2) return;
+            switchTab((((state.groupIndex + dir) % count) + count) % count);
         }
 
         function pick(item) {
@@ -797,8 +808,12 @@
                     return;
                 }
                 if (mode === "expand" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-                    event.preventDefault();
-                    cycle(event.key === "ArrowRight" ? 1 : -1);
+                    if (state.groups.length > 1) {
+                        event.preventDefault();
+                        cycle(event.key === "ArrowRight" ? 1 : -1);
+                    } else {
+                        hide();
+                    }
                     return;
                 }
                 if (event.key === "Home" || event.key === "End") {

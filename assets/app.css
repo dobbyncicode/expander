@@ -661,13 +661,35 @@ button {
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
 }
 
-.suggest-head {
-    padding: 4px 8px;
+.suggest-tabs {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px 6px 0;
     border-bottom: 1px solid var(--line);
+}
+
+.suggest-tab {
+    flex: none;
+    padding: 2px 6px;
+    border-radius: 2px;
+    color: var(--muted);
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.suggest-tab.active {
+    background: var(--panel-2);
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.suggest-count {
+    margin-left: auto;
+    padding: 0 4px 2px;
     color: var(--muted);
     font-size: 10px;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
 }
 
 .suggest-empty {
