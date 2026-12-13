@@ -189,6 +189,13 @@ check("host block wildcard", EX.trigger.hostBlocked("mail.example.com", "*.examp
 check("host block miss", EX.trigger.hostBlocked("example.com", "github.com"), false);
 check("host block empty", EX.trigger.hostBlocked("example.com", ""), false);
 
+check("flatten lines", EX.trigger.flattenLines("a\n\nb  \n c"), "a b c");
+check("flatten marker", EX.trigger.flattenMarked("a\nb\u0000c\nd", "\u0000"), "a b\u0000c d");
+check("flatten no marker", EX.trigger.flattenMarked("a\nb", "\u0000"), "a b");
+check("escape html", EX.trigger.escapeHTML('<a href="x">&'), "&lt;a href=&quot;x&quot;&gt;&amp;");
+check("html to text fallback", EX.trigger.htmlToText("<p>Hello <strong>world</strong></p>"), "Hello world");
+check("sanitize fallback", EX.trigger.sanitizeHTML("<b>x</b>"), "<b>x</b>");
+
 /* ---------- report ---------- */
 
 if (failures.length) {

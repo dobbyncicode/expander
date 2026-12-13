@@ -40,8 +40,11 @@
         return el("button", { class: "btn" + (extraClass ? " " + extraClass : ""), type: "button", text: label, onclick: onClick });
     }
 
-    function firstLine(text) {
-        return String(text || "").split("\n").find((line) => line.trim()) || "";
+    function plainPreview(body) {
+        return String(body || "")
+            .replace(/\{\{[\s\S]*?\}\}/g, " ")
+            .replace(/\s+/g, " ")
+            .trim();
     }
 
     function resolveBody(abbr) {
@@ -71,13 +74,20 @@
 
     function navRow(id, label, count) {
         const row = el("button", { class: "nav-row" + (state.filter === id ? " active" : ""), type: "button" });
+        row.dataset.filter = id;
         row.append(el("span", { class: "nav-name", text: label }), el("span", { class: "nav-count", text: String(count) }));
         row.addEventListener("click", () => {
             state.filter = id;
-            renderFolders();
+            paintActiveFilter();
             renderList();
         });
         return row;
+    }
+
+    function paintActiveFilter() {
+        for (const row of document.querySelectorAll("#folders .nav-row")) {
+            row.classList.toggle("active", row.dataset.filter === state.filter);
+        }
     }
 
     function renderFolders() {
@@ -206,6 +216,7 @@
             star.addEventListener("keydown", (event) => {
                 if (event.key === "Enter" || event.key === " ") {
                     event.preventDefault();
+                    event.stopPropagation();
                     toggleFav(event);
                 }
             });
@@ -214,7 +225,7 @@
                 "div",
                 { class: "row-meta" },
                 el("span", { class: "abbr-chip", text: snippet.abbr || "no abbr" }),
-                el("span", { class: "row-hint", text: snippet.hint || firstLine(snippet.body) || "Empty body" })
+                el("span", { class: "row-hint", text: snippet.hint || plainPreview(snippet.body) || "Empty body" })
             );
 
             row.append(star, el("div", { class: "row-main" }, el("div", { class: "row-name", text: snippet.name || "Untitled snippet" }), meta));
@@ -279,6 +290,22 @@
         const actions = el("div", { class: "row-actions" });
 
         const copyBtn = button("Copy", async () => {
+            if (snippet.html && typeof ClipboardItem !== "undefined" && navigator.clipboard && navigator.clipboard.write) {
+                try {
+                    const html = EX.trigger.sanitizeHTML(snippet.body);
+                    await navigator.clipboard.write([
+                        new ClipboardItem({
+                            "text/html": new Blob([html], { type: "text/html" }),
+                            "text/plain": new Blob([EX.trigger.htmlToText(html)], { type: "text/plain" }),
+                        }),
+                    ]);
+                    flash("Formatted body copied");
+                    return;
+                } catch (err) {
+                    /* fall back to plain text */
+                }
+            }
+
             try {
                 await navigator.clipboard.writeText(snippet.body);
                 flash("Body copied");
@@ -315,12 +342,42 @@
         });
         editor.value = snippet.body;
 
+        function wrapTags(open, close, placeholder) {
+            const start = editor.selectionStart;
+            const end = editor.selectionEnd;
+            const picked = editor.value.slice(start, end) || placeholder;
+            editor.setRangeText(open + picked + close, start, end, "end");
+            editor.dispatchEvent(new Event("input", { bubbles: true }));
+            editor.focus();
+            if (start === end) editor.setSelectionRange(start + open.length, start + open.length + picked.length);
+        }
+
+        function insertTag(tag) {
+            const at = editor.selectionStart;
+            editor.setRangeText(tag, at, editor.selectionEnd, "end");
+            editor.dispatchEvent(new Event("input", { bubbles: true }));
+            editor.focus();
+        }
+
+        const toolbar = el("div", { class: "body-tools" });
+        const tools = [
+            ["Bold", () => wrapTags("<strong>", "</strong>", "bold")],
+            ["Italic", () => wrapTags("<em>", "</em>", "italic")],
+            ["Underline", () => wrapTags("<u>", "</u>", "underlined")],
+            ["Link", () => wrapTags('<a href="https://">', "</a>", "link text")],
+            ["Bullets", () => wrapTags("<ul>\n<li>", "</li>\n</ul>", "first item")],
+            ["Break", () => insertTag("<br>")],
+        ];
+        for (const [label, run] of tools) {
+            toolbar.append(el("button", { class: "tool-btn", type: "button", text: label, onclick: run }));
+        }
+
         const previewText = el("pre", { class: "preview-text" });
         const previewBox = el("div", { class: "preview-box" }, previewText);
 
-        const tryInput = el("input", {
+        const tryInput = el("textarea", {
             class: "try-input",
-            type: "text",
+            rows: "1",
             placeholder: "Type " + (snippet.abbr || ";sig") + " then space",
             spellcheck: "false",
             "aria-label": "Try an expansion",
@@ -352,13 +409,33 @@
 
             const result = EX.template.render(editor.value, { fills: fills, dryRun: true, cursorMark: "\u25ae", resolve: resolveBody });
             previewText.classList.toggle("preview-error", !result.ok);
-            previewText.textContent = result.ok ? result.text || "(empty)" : "Template error: " + result.error;
+
+            if (!result.ok) {
+                previewText.classList.remove("html");
+                previewText.textContent = "Template error: " + result.error;
+                return;
+            }
+
+            if (snippet.html) {
+                previewText.classList.add("html");
+                previewText.innerHTML = EX.trigger.sanitizeHTML(result.text || "<em>(empty)</em>");
+            } else {
+                previewText.classList.remove("html");
+                previewText.textContent = result.text || "(empty)";
+            }
         }
 
         let previewTimer = null;
         function schedulePreview() {
             clearTimeout(previewTimer);
             previewTimer = setTimeout(paintPreview, 120);
+        }
+
+        function paintMode() {
+            const formatted = !!snippet.html;
+            toolbar.hidden = !formatted;
+            previewNote.textContent = formatted ? "rendered as formatted HTML" : "defaults, blanks as [field]";
+            paintPreview();
         }
 
         editor.addEventListener("input", () => {
@@ -381,19 +458,30 @@
             if (done) flash("Expanded " + match.abbr);
         });
 
+        const htmlToggle = el("input", { type: "checkbox", title: "Formatted snippets emit HTML, so bold and bullets survive in rich editors." });
+        htmlToggle.checked = !!snippet.html;
+        htmlToggle.addEventListener("change", () => {
+            EX.store.updateSnippet(snippet.id, { html: htmlToggle.checked });
+            paintMode();
+        });
+
+        const htmlField = el("label", { class: "field check" }, el("span", { text: "Formatted" }), htmlToggle);
+
         const syncLabel = el(
             "div",
             { class: "section-label" },
             el("span", { text: "Body" }),
-            el("button", { class: "link-btn", type: "button", text: "syntax guide", onclick: openHelp })
+            el(
+                "div",
+                { class: "label-right" },
+                htmlField,
+                el("button", { class: "link-btn", type: "button", text: "syntax guide", onclick: openHelp })
+            )
         );
 
-        const previewLabel = el(
-            "div",
-            { class: "section-label" },
-            el("span", { text: "Preview" }),
-            el("span", { class: "mono-note", text: "defaults, blanks as [field]" })
-        );
+        const previewNote = el("span", { class: "mono-note", text: "defaults, blanks as [field]" });
+
+        const previewLabel = el("div", { class: "section-label" }, el("span", { text: "Preview" }), previewNote);
 
         const abbrInput = el("input", {
             type: "text",
@@ -467,13 +555,13 @@
             el(
                 "div",
                 { class: "detail-body" },
-                el("div", {}, syncLabel, editor),
+                el("div", {}, syncLabel, toolbar, editor),
                 el("div", {}, previewLabel, previewBox),
                 props
             )
         );
 
-        paintPreview();
+        paintMode();
     }
 
     /* ---------- expansion ---------- */
@@ -509,6 +597,8 @@
 
         const marker = EX.template.cursorMark;
         let text = result.text;
+        if (snippet.html) text = EX.trigger.htmlToText(text);
+        if (field.tagName === "INPUT") text = EX.trigger.flattenMarked(text, marker);
         const cursorAt = text.indexOf(marker);
         if (cursorAt >= 0) text = text.split(marker).join("");
 
@@ -595,7 +685,7 @@
         const root = $("#modal-root");
         const overlay = el("div", { class: "modal-overlay" });
         const dialog = el("div", {
-            class: "modal" + (options.narrow ? " narrow" : ""),
+            class: "modal" + (options.narrow ? " narrow" : "") + (options.wide ? " wide" : ""),
             role: "dialog",
             "aria-modal": "true",
             "aria-label": options.title,
@@ -728,6 +818,7 @@
             ["+ - * / % ** ( )", "Arithmetic, with comparisons == != < <= > >= and && || !."],
             ["num upper lower cap trim len round money today addDays", "Helpers you can call inside {{= ...}}."],
             [";sig then space", "Expansion fires when the delimiter is typed, in any text field. Matching case is a per-snippet setting."],
+            ["Formatted", "Tick it next to Body to treat the body as HTML: bold, links and bullets land formatted in rich editors, and flatten to text everywhere else."],
         ];
 
         const list = el("ul", { class: "help-list" });
@@ -744,7 +835,7 @@
             el("p", { class: "help-note", text: "Abbreviations expand on the delimiter that ends the word: space, tab, enter, or punctuation. Fill-ins show a small form, then the whole block lands. Case-sensitive matching is off unless a snippet says otherwise." })
         );
 
-        const modal = openModal({ title: "Syntax guide", content: content, actions: [button("Close", () => modal.close())] });
+        const modal = openModal({ title: "Syntax guide", content: content, wide: true, actions: [button("Close", () => modal.close())] });
     }
 
     /* ---------- status ---------- */

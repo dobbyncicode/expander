@@ -3,6 +3,7 @@
 
     const EX = globalThis.EX;
     if (!EX || !EX.trigger || !EX.template) return;
+    if (document.documentElement.hasAttribute("data-expand-app")) return;
 
     const KEY = "expand.db.v1";
 
@@ -103,12 +104,15 @@
         if (!target.isConnected) return;
 
         const marker = EX.template.cursorMark;
-        let text = result.text;
-        const cursorAt = text.indexOf(marker);
-        if (cursorAt >= 0) text = text.split(marker).join("");
-        text += delimiter;
+        const isField = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
 
-        if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") {
+        if (isField) {
+            let text = snippet.html ? EX.trigger.htmlToText(result.text) : result.text;
+            if (target.tagName === "INPUT") text = EX.trigger.flattenMarked(text, marker);
+            const cursorAt = text.indexOf(marker);
+            if (cursorAt >= 0) text = text.split(marker).join("");
+            text += delimiter;
+
             EX.trigger.insertIntoField(target, before.start, before.end, text);
             if (cursorAt >= 0) {
                 const caret = before.start + cursorAt;
@@ -121,6 +125,19 @@
             return;
         }
 
+        if (snippet.html) {
+            const html = result.text;
+            const at = html.indexOf(marker);
+            const tail = at >= 0 ? EX.trigger.htmlToText(html.slice(at + marker.length)) : "";
+            const body = at >= 0 ? html.split(marker).join("") : html;
+            const mark = delimiter === "\n" ? "<br>" : EX.trigger.escapeHTML(delimiter);
+            EX.trigger.insertIntoEditable(before.node, before.start, before.end, body + mark, true);
+            if (at >= 0) EX.trigger.moveCaretBack(tail.length + 1);
+            return;
+        }
+
+        const cursorAt = result.text.indexOf(marker);
+        const text = (cursorAt >= 0 ? result.text.split(marker).join("") : result.text) + delimiter;
         EX.trigger.insertIntoEditable(before.node, before.start, before.end, text);
         if (cursorAt >= 0) EX.trigger.moveCaretBack(text.length - cursorAt);
     }
@@ -131,57 +148,68 @@
         .wrap {
             width: 300px;
             padding: 12px;
-            border: 1px solid #4a453f;
+            border: 1px solid #c2bbaf;
             border-radius: 4px;
-            background: #1a1917;
-            color: #eae6df;
+            background: #fbfaf7;
+            color: #1b1a18;
             font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-            box-shadow: 0 8px 28px rgb(0 0 0 / 0.35);
+            box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
         }
         .title {
             margin-bottom: 10px;
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 600;
-            color: #9a938a;
-            letter-spacing: 0.03em;
+            color: #6d675f;
+            letter-spacing: 0.04em;
             text-transform: uppercase;
         }
         .fields { display: flex; flex-direction: column; gap: 9px; }
         label { display: flex; flex-direction: column; gap: 3px; }
         label.check { flex-direction: row; align-items: center; gap: 8px; }
-        label > span { font-size: 11.5px; color: #9a938a; }
-        label.check > span { order: 2; color: #eae6df; }
+        label > span { font-size: 11.5px; color: #6d675f; }
+        label.check > span { order: 2; color: #1b1a18; }
         input[type="text"], input[type="date"], select {
             width: 100%;
             padding: 5px 7px;
-            border: 1px solid #4a453f;
+            border: 1px solid #ddd8d0;
             border-radius: 3px;
-            background: #121110;
-            color: #eae6df;
+            background: #f3f1ec;
+            color: #1b1a18;
             font: inherit;
         }
-        input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: #e2703d; }
-        input:focus, select:focus { outline: 1px solid #e2703d; border-color: #e2703d; }
+        input[type="checkbox"] { width: 14px; height: 14px; margin: 0; accent-color: #b8461b; }
+        input:focus, select:focus { outline: 1px solid #b8461b; border-color: #b8461b; }
         .foot { display: flex; justify-content: flex-end; gap: 6px; margin-top: 12px; }
         button {
             padding: 4px 9px;
-            border: 1px solid #4a453f;
+            border: 1px solid #ddd8d0;
             border-radius: 3px;
-            background: #242220;
-            color: #eae6df;
+            background: #ece8e1;
+            color: #1b1a18;
             font: inherit;
             font-size: 12px;
             cursor: pointer;
         }
-        button.ok { background: #e2703d; border-color: #e2703d; color: #161310; font-weight: 500; }
-        @media (prefers-color-scheme: light) {
-            .wrap { background: #fbfaf7; color: #1b1a18; border-color: #c2bbaf; }
-            .title, label > span { color: #6d675f; }
-            label.check > span { color: #1b1a18; }
-            input[type="text"], input[type="date"], select { background: #f3f1ec; color: #1b1a18; border-color: #ddd8d0; }
-            button { background: #ece8e1; color: #1b1a18; border-color: #ddd8d0; }
-            button.ok { background: #b8461b; border-color: #b8461b; color: #fff8f4; }
+        button:hover { border-color: #c2bbaf; }
+        button.ok { background: #b8461b; border-color: #b8461b; color: #fff8f4; font-weight: 500; }
+        :host([data-theme="dark"]) .wrap {
+            background: #1a1917;
+            color: #eae6df;
+            border-color: #4a453f;
+            box-shadow: 0 8px 28px rgb(0 0 0 / 0.4);
         }
+        :host([data-theme="dark"]) .title,
+        :host([data-theme="dark"]) label > span { color: #9a938a; }
+        :host([data-theme="dark"]) label.check > span { color: #eae6df; }
+        :host([data-theme="dark"]) input[type="text"],
+        :host([data-theme="dark"]) input[type="date"],
+        :host([data-theme="dark"]) select { background: #121110; color: #eae6df; border-color: #4a453f; }
+        :host([data-theme="dark"]) input:focus,
+        :host([data-theme="dark"]) select:focus { outline-color: #e2703d; border-color: #e2703d; }
+        :host([data-theme="dark"]) input[type="checkbox"] { accent-color: #e2703d; }
+        :host([data-theme="dark"]) button { background: #242220; color: #eae6df; border-color: #4a453f; }
+        :host([data-theme="dark"]) button:hover { border-color: #5b554e; }
+        :host([data-theme="dark"]) button.ok { background: #e2703d; border-color: #e2703d; color: #161310; }
     `;
 
     function fillForm(defs, snippet, anchor) {
@@ -189,14 +217,27 @@
             formOpen = true;
 
             const host = document.createElement("div");
+            host.id = "expand-fill-host";
             host.style.position = "fixed";
             host.style.zIndex = "2147483647";
             host.style.left = "0";
             host.style.top = "0";
 
-            const shadow = host.attachShadow({ mode: "closed" });
-            const style = document.createElement("style");
-            style.textContent = FORM_CSS;
+            const pref = settings.theme || "system";
+            const dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+            if (dark) host.dataset.theme = "dark";
+
+            const shadow = host.attachShadow({ mode: "open" });
+            let styleNode = null;
+
+            try {
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(FORM_CSS);
+                shadow.adoptedStyleSheets = [sheet];
+            } catch (err) {
+                styleNode = document.createElement("style");
+                styleNode.textContent = FORM_CSS;
+            }
 
             const wrap = document.createElement("div");
             wrap.className = "wrap";
@@ -263,7 +304,8 @@
             foot.append(cancelBtn, okBtn);
 
             wrap.append(title, fields, foot);
-            shadow.append(style, wrap);
+            shadow.append(wrap);
+            if (styleNode) shadow.prepend(styleNode);
             document.documentElement.append(host);
 
             const width = 324;
@@ -285,7 +327,6 @@
                 host.remove();
                 window.removeEventListener("keydown", onKey, true);
                 window.removeEventListener("mousedown", onOutside, true);
-                window.removeEventListener("scroll", cleanup, true);
             }
 
             function settle(value) {
@@ -317,7 +358,6 @@
             okBtn.addEventListener("click", submit);
             window.addEventListener("keydown", onKey, true);
             window.addEventListener("mousedown", onOutside, true);
-            window.addEventListener("scroll", cleanup, true);
 
             const first = fields.querySelector("input:not([type=checkbox]), select");
             if (first) setTimeout(() => first.focus(), 0);

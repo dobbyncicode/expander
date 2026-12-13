@@ -160,6 +160,26 @@
                 desc: "The cursor token puts the caret where you actually start typing.",
                 body: ["Hi {{fill:Name}},", "", "{{cursor}}", "", "Best,", "Alex"].join("\n"),
             },
+            {
+                id: "s_seed_status",
+                name: "Project status",
+                abbr: ";status",
+                folderId: work,
+                favorite: false,
+                caseSensitive: false,
+                html: true,
+                hint: "Formatted bullet update",
+                desc: "Formatted snippet: the body is HTML, so bold text and bullets survive in rich editors.",
+                body: [
+                    "<p><strong>Status — {{date:MMM D}}</strong></p>",
+                    "<p>{{fill:Summary|Shipped the snippet engine}}</p>",
+                    "<ul>",
+                    "<li>Next: {{fill:Next|Review the docs}}</li>",
+                    "<li>Blocker: {{fill:Blocker|None}}</li>",
+                    "</ul>",
+                    "<p>{{cursor}}</p>",
+                ].join("\n"),
+            },
         ];
 
         return {
@@ -194,7 +214,22 @@
         saveTimer = setTimeout(() => {
             saveTimer = null;
             persistNow().catch((err) => console.error("save failed", err));
-        }, 250);
+        }, 150);
+    }
+
+    function flush() {
+        if (!saveTimer) return;
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        persistNow().catch((err) => console.error("save failed", err));
+    }
+
+    if (root.addEventListener) {
+        root.addEventListener("pagehide", flush);
+        root.addEventListener("beforeunload", flush);
+        root.addEventListener("visibilitychange", () => {
+            if (root.document && root.document.visibilityState === "hidden") flush();
+        });
     }
 
     function readRaw() {
@@ -287,6 +322,7 @@
                 folderId: null,
                 favorite: false,
                 caseSensitive: false,
+                html: false,
                 hint: "",
                 desc: "",
             },
@@ -326,6 +362,7 @@
             body: source.body,
             folderId: source.folderId,
             caseSensitive: source.caseSensitive,
+            html: !!source.html,
             hint: source.hint,
             desc: source.desc,
         });

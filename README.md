@@ -5,6 +5,7 @@ Snippet expander with a dashboard and a Chrome extension. Type an abbreviation, 
 - Snippets only: no notes, no AI, no clipboard history.
 - Fill-ins (`{{fill:Client}}`), tokens (`{{date}}`, `{{clipboard}}`, `{{cursor}}`), includes (`{{snippet:;sig}}`).
 - Own small expression language: arithmetic, comparisons, string helpers, `{{set}}`, `{{if}}`/`{{elseif}}`/`{{else}}`.
+- Plain or formatted bodies. Tick **Formatted** next to Body to write HTML (`<strong>`, `<ul>`, `<a href>`); expansion keeps the markup in rich editors and strips tags in plain fields.
 - Same trigger rules as that other app: the word expands when the delimiter (space, tab, enter, punctuation) is typed. Per-snippet case sensitivity, per-site blocklist.
 - Light and dark theme, local only. Library lives in `localStorage` (web) or `chrome.storage.local` (extension).
 

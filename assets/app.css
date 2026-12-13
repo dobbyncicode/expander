@@ -474,8 +474,8 @@ button {
 .detail-body {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 14px 16px 24px;
+    gap: 12px;
+    padding: 12px 16px 20px;
     max-width: 1080px;
 }
 
@@ -497,9 +497,36 @@ button {
     font: 10.5px var(--mono);
 }
 
+.label-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.section-label .field.check {
+    flex-direction: row;
+    align-items: center;
+    gap: 5px;
+    margin: 0;
+}
+
+.section-label .field.check > span {
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.section-label .field.check input {
+    width: 12px;
+    height: 12px;
+    margin: 0;
+    accent-color: var(--accent);
+}
+
 .editor {
     width: 100%;
-    min-height: 250px;
+    min-height: 200px;
     resize: vertical;
     padding: 10px 12px;
     border: 1px solid var(--line);
@@ -513,6 +540,33 @@ button {
 .editor:focus {
     border-color: var(--accent);
     outline: none;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.body-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+.tool-btn {
+    padding: 2px 7px;
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.tool-btn:hover {
+    color: var(--ink);
+    border-color: var(--line-strong);
+    background: var(--panel-2);
 }
 
 .preview-box {
@@ -536,6 +590,36 @@ button {
     color: var(--danger);
 }
 
+.preview-text.html {
+    white-space: normal;
+    font: 13px/1.6 var(--sans);
+}
+
+.preview-text.html p,
+.preview-text.html ul,
+.preview-text.html ol,
+.preview-text.html pre,
+.preview-text.html blockquote {
+    margin: 0 0 8px;
+}
+
+.preview-text.html ul,
+.preview-text.html ol {
+    padding-left: 20px;
+}
+
+.preview-text.html li {
+    margin: 0 0 2px;
+}
+
+.preview-text.html a {
+    color: var(--accent);
+}
+
+.preview-text.html > :last-child {
+    margin-bottom: 0;
+}
+
 .try-row {
     display: flex;
     align-items: center;
@@ -553,11 +637,14 @@ button {
 .try-input {
     flex: 1;
     min-width: 0;
+    min-height: 28px;
+    max-height: 96px;
     padding: 4px 7px;
     border: 1px solid var(--line);
     border-radius: var(--radius);
     background: var(--bg);
-    font: 12px var(--mono);
+    font: 12px/1.5 var(--mono);
+    resize: none;
 }
 
 .try-input:focus {
@@ -701,6 +788,10 @@ button {
 
 .modal.narrow {
     width: min(400px, 100%);
+}
+
+.modal.wide {
+    width: min(680px, 100%);
 }
 
 .modal-head {

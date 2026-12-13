@@ -93,7 +93,7 @@
         el.dispatchEvent(new Event("input", { bubbles: true }));
     }
 
-    function insertIntoEditable(node, start, end, text) {
+    function insertIntoEditable(node, start, end, content, asHtml) {
         const doc = node.ownerDocument || root.document;
         const sel = root.getSelection();
         const range = doc.createRange();
@@ -102,9 +102,35 @@
         sel.removeAllRanges();
         sel.addRange(range);
 
+        if (asHtml) {
+            const html = sanitizeHTML(content);
+            let pasted = false;
+            try {
+                pasted = doc.execCommand("insertHTML", false, html);
+            } catch (err) {
+                pasted = false;
+            }
+            if (pasted) return;
+
+            const holder = doc.createElement("template");
+            holder.innerHTML = html;
+            const fragment = holder.content;
+            const last = fragment.lastChild;
+            range.deleteContents();
+            range.insertNode(fragment);
+            if (last) {
+                const after = doc.createRange();
+                after.setStartAfter(last);
+                after.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(after);
+            }
+            return;
+        }
+
         let inserted = false;
         try {
-            inserted = doc.execCommand("insertText", false, text);
+            inserted = doc.execCommand("insertText", false, content);
         } catch (err) {
             inserted = false;
         }
@@ -112,7 +138,7 @@
         if (inserted) return;
 
         range.deleteContents();
-        const textNode = doc.createTextNode(text);
+        const textNode = doc.createTextNode(content);
         range.insertNode(textNode);
         range.setStartAfter(textNode);
         range.collapse(true);
@@ -145,6 +171,70 @@
         return entries.some((entry) => entry === "*" || host === entry || host.endsWith("." + entry));
     }
 
+    function flattenLines(text) {
+        return String(text).replace(/\s*\n\s*/g, " ");
+    }
+
+    function flattenMarked(text, marker) {
+        const at = text.indexOf(marker);
+        if (at < 0) return flattenLines(text);
+        const head = flattenLines(text.slice(0, at)).replace(/\s+$/, "");
+        const tail = flattenLines(text.slice(at + marker.length)).replace(/^\s+/, "");
+        return head + marker + tail;
+    }
+
+    const ALLOWED_TAGS = new Set([
+        "P", "DIV", "BR", "B", "STRONG", "I", "EM", "U", "S", "UL", "OL", "LI",
+        "A", "H1", "H2", "H3", "CODE", "PRE", "BLOCKQUOTE", "HR", "SPAN",
+    ]);
+
+    const DROP_TAGS = new Set(["SCRIPT", "STYLE", "TEMPLATE", "IFRAME", "OBJECT", "EMBED", "SVG", "MATH", "LINK", "META"]);
+
+    function escapeHTML(text) {
+        return String(text).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+    }
+
+    function sanitizeHTML(html) {
+        if (typeof root.DOMParser !== "function") return String(html);
+        const doc = new root.DOMParser().parseFromString("<body>" + html + "</body>", "text/html");
+        const body = doc.body;
+
+        for (const node of Array.from(body.querySelectorAll("*"))) {
+            if (DROP_TAGS.has(node.tagName)) {
+                node.remove();
+                continue;
+            }
+            if (!ALLOWED_TAGS.has(node.tagName)) {
+                node.replaceWith(...Array.from(node.childNodes));
+                continue;
+            }
+            const keepHref = node.tagName === "A";
+            for (const attr of Array.from(node.attributes)) {
+                if (keepHref && attr.name.toLowerCase() === "href") continue;
+                node.removeAttribute(attr.name);
+            }
+            if (keepHref) {
+                const href = (node.getAttribute("href") || "").trim();
+                if (!href || /^(javascript|data|vbscript):/i.test(href)) node.removeAttribute("href");
+                node.setAttribute("rel", "noopener noreferrer");
+            }
+        }
+
+        return body.innerHTML;
+    }
+
+    function htmlToText(html) {
+        if (typeof root.document === "undefined" || !root.document.createElement) {
+            return String(html).replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim();
+        }
+        const template = root.document.createElement("template");
+        template.innerHTML = sanitizeHTML(html);
+        const body = template.content;
+        for (const br of Array.from(body.querySelectorAll("br"))) br.replaceWith("\n");
+        for (const block of Array.from(body.querySelectorAll("p, div, li, h1, h2, h3, pre, blockquote"))) block.append("\n");
+        return body.textContent.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    }
+
     EX.trigger = {
         buildIndex: buildIndex,
         lookup: lookup,
@@ -158,5 +248,10 @@
         moveCaretBack: moveCaretBack,
         caretRect: caretRect,
         hostBlocked: hostBlocked,
+        flattenLines: flattenLines,
+        flattenMarked: flattenMarked,
+        escapeHTML: escapeHTML,
+        sanitizeHTML: sanitizeHTML,
+        htmlToText: htmlToText,
     };
 })(typeof globalThis !== "undefined" ? globalThis : this);
