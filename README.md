@@ -16,7 +16,7 @@ Type anywhere and matches surface as you type — the `;` is a search key, not a
 - `sig` suggests **Email signature (`;sig`)**; keep typing to filter.
 - `;` alone opens the list, then filters as you type.
 - **↑ / ↓** moves the selection, **Tab** inserts the highlighted snippet (replacing what you typed), **Esc** closes the list.
-- **← / →** walks the tabs at the top of the list: All, then every folder. Clicking a tab jumps straight to it. No folders yet? No tabs — just the list.
+- **← / →** walks the tabs at the top of the list: All, then every folder that has matches for what you typed. Clicking a tab jumps straight to it. No folders yet? No tabs — just the list.
 - Typing the full abbreviation still expands on the delimiter, e.g. `;sig` + space.
 - Partial words match too: `recap` finds `;meet` (name "Meeting recap"), `atus` finds `;status`.
 - Works in plain inputs, textareas, rich text editors, fields inside shadow DOM, and editors inside iframes.

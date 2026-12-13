@@ -610,6 +610,17 @@
             return EX.trigger.suggest(pool, query, 8).map((s) => ({ kind: "snippet", snippet: s }));
         }
 
+        /* --- [ i ] - only tabs with matches for the current query are shown - */
+        function visibleGroups(query) {
+            const groups = expandGroups();
+            const visible = [{ name: groups[0].name, group: groups[0], items: expandItems(groups[0], query) }];
+            for (let i = 1; i < groups.length; i++) {
+                const items = expandItems(groups[i], query);
+                if (items.length) visible.push({ name: groups[i].name, group: groups[i], items: items });
+            }
+            return visible;
+        }
+
         function authorItems(ctx) {
             /* inside "{{= ...", so close the token after the helper */
             if (ctx.kind === "expr") {
@@ -686,7 +697,7 @@
                 host.append(row);
                 rows.push(row);
             });
-            if (!items.length) host.append(el("div", { class: "suggest-empty", text: "no matches in this tab" }));
+            if (!items.length) host.append(el("div", { class: "suggest-empty", text: "no matches" }));
             if (rows[active]) rows[active].classList.add("active");
             host.style.display = "";
             position();
@@ -741,15 +752,17 @@
                 return;
             }
             const win = EX.trigger.triggerWindow(before);
-            const gs = expandGroups();
-            const gi = state ? state.groupIndex : 0;
-            const pinned = !!(state && state.pinned && state.query === win.query);
-            const items = expandItems(gs[gi], win.query);
-            if (!items.length && !win.anchored && !pinned) {
+            const visible = visibleGroups(win.query);
+            const activeName = state ? state.groups[state.groupIndex].name : "All";
+            let gi = visible.findIndex((entry) => entry.name === activeName);
+            if (gi < 0) gi = 0;
+
+            const items = visible[gi].items;
+            if (!items.length && !win.anchored) {
                 hide();
                 return;
             }
-            state = { before: Object.assign(before, { start: win.start, word: win.query }), items: items, groups: gs, groupIndex: gi, query: win.query, pinned: pinned && !items.length };
+            state = { before: Object.assign(before, { start: win.start, word: win.query }), items: items, groups: visible.map((entry) => entry.group), groupIndex: gi, query: win.query };
             active = 0;
             paint(items);
         }
@@ -759,7 +772,6 @@
             state.groupIndex = index;
             const items = expandItems(state.groups[state.groupIndex], state.query);
             state.items = items;
-            state.pinned = !items.length;
             active = 0;
             paint(items);
         }
@@ -868,6 +880,8 @@
         let fills = {};
         if (defs.length) {
             const answer = await askFills(defs, snippet);
+            /* the modal stole focus; without it the caret position is set but invisible */
+            field.focus();
             if (!answer) return false;
             fills = answer;
         }

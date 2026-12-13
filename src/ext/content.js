@@ -232,6 +232,17 @@
         return EX.trigger.suggest(snippets.filter(group.test), query, 6).map((s) => ({ kind: "snippet", snippet: s }));
     }
 
+    /* --- [ i ] - only tabs with matches for the current query are shown - */
+    function visibleGroups(query) {
+        const groups = panelGroups();
+        const visible = [{ name: groups[0].name, group: groups[0], items: itemsFor(groups[0], query) }];
+        for (let i = 1; i < groups.length; i++) {
+            const items = itemsFor(groups[i], query);
+            if (items.length) visible.push({ name: groups[i].name, group: groups[i], items: items });
+        }
+        return visible;
+    }
+
     function setActive(index) {
         if (!panel || !panel.state) return;
         const count = panel.state.items.length;
@@ -298,17 +309,18 @@
         });
     }
 
-    function showSuggest(target, before, items, groups, groupIndex, pinned) {
+    function showSuggest(target, before, visible, groupIndex) {
         const p = ensurePanel();
         if (isDark() !== (p.host.dataset.theme === "dark")) {
             if (isDark()) p.host.dataset.theme = "dark";
             else delete p.host.dataset.theme;
         }
 
-        p.state = { target: target, before: before, items: items, groups: groups, groupIndex: groupIndex, query: before.word || "", pinned: pinned };
+        const groups = visible.map((entry) => entry.group);
+        p.state = { target: target, before: before, items: visible[groupIndex].items, groups: groups, groupIndex: groupIndex, query: before.word || "" };
         p.active = 0;
         paintTabs(groups, groupIndex);
-        paintRows(items);
+        paintRows(p.state.items);
         p.foot.textContent = groups.length > 1 ? "Tab insert \u00b7 \u2191\u2193 pick \u00b7 \u2190\u2192 tabs \u00b7 Esc close" : "Tab insert \u00b7 \u2191\u2193 pick \u00b7 Esc close";
         p.host.style.display = "";
         placePanel(target);
@@ -341,20 +353,20 @@
         }
 
         const win = EX.trigger.triggerWindow(before);
-        const open = panel && panel.state;
-        const groups = panelGroups();
-        const groupIndex = open ? panel.state.groupIndex : 0;
-        const pinned = open && panel.state.pinned && panel.state.query === win.query;
+        const visible = visibleGroups(win.query);
+        const activeName = panel && panel.state ? panel.state.groups[panel.state.groupIndex].name : "All";
+        let groupIndex = visible.findIndex((entry) => entry.name === activeName);
+        if (groupIndex < 0) groupIndex = 0;
 
-        const items = itemsFor(groups[groupIndex], win.query);
-        if (!items.length && !win.anchored && !pinned) {
+        const items = visible[groupIndex].items;
+        if (!items.length && !win.anchored) {
             hideSuggest();
             return;
         }
 
         before.start = win.start;
         before.word = win.query;
-        showSuggest(target, before, items, groups, groupIndex, pinned && !items.length);
+        showSuggest(target, before, visible, groupIndex);
     }
 
     function switchTab(index) {
@@ -365,7 +377,6 @@
 
         const items = itemsFor(state.groups[state.groupIndex], state.query);
         state.items = items;
-        state.pinned = items.length === 0;
         panel.active = 0;
         paintTabs(state.groups, state.groupIndex);
         paintRows(items);
@@ -503,10 +514,25 @@
         let fills = {};
         if (defs.length) {
             fills = await fillForm(defs, snippet, anchor);
-            if (fills == null) return;
+            if (fills == null) {
+                refocus(target, before);
+                return;
+            }
         }
 
         await insert(target, before, snippet, delimiter, fills);
+    }
+
+    /* --- [ ! ] - the fill form steals focus; without this the caret position is set but invisible - */
+    function focusEditable(node) {
+        let el = node && node.nodeType === 3 ? node.parentElement : node;
+        while (el && !el.isContentEditable) el = el.parentElement;
+        if (el) el.focus();
+    }
+
+    function refocus(target, before) {
+        if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") target.focus();
+        else focusEditable(before && before.node);
     }
 
     async function insert(target, before, snippet, delimiter, fills) {
@@ -526,6 +552,7 @@
         }
 
         if (!target.isConnected) return;
+        refocus(target, before);
 
         const marker = EX.template.cursorMark;
         const isField = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
