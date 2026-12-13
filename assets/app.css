@@ -102,8 +102,17 @@ button {
 }
 
 .docs-inner {
-    max-width: 880px;
+    display: grid;
+    grid-template-columns: 205px minmax(0, 1fr);
+    gap: 34px;
+    align-items: start;
+    max-width: 1120px;
     margin: 0 auto;
+}
+
+.docs-main {
+    min-width: 0;
+    max-width: 780px;
 }
 
 .docs-lead {
@@ -114,15 +123,13 @@ button {
 }
 
 .docs-toc {
-    margin: 0 0 30px;
-    padding: 12px 16px;
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    background: var(--panel-2);
+    position: sticky;
+    top: 20px;
+    padding-top: 2px;
 }
 
 .docs-toc-title {
-    margin-bottom: 8px;
+    margin-bottom: 10px;
     color: var(--muted);
     font-size: 10.5px;
     letter-spacing: 0.05em;
@@ -131,24 +138,22 @@ button {
 
 .docs-toc ol {
     margin: 0;
-    padding-left: 20px;
-    columns: 2;
-    column-gap: 36px;
+    padding-left: 18px;
 }
 
 .docs-toc li {
-    margin-bottom: 5px;
+    margin-bottom: 8px;
     font-size: 12.5px;
-    line-height: 1.5;
+    line-height: 1.45;
 }
 
 .docs-toc a {
-    color: var(--ink);
+    color: var(--muted);
     text-decoration: none;
 }
 
 .docs-toc a:hover {
-    color: var(--accent);
+    color: var(--ink);
     text-decoration: underline;
 }
 
@@ -242,17 +247,26 @@ button {
 
 .docs-pair pre {
     margin: 0;
-    height: 100%;
-    box-sizing: border-box;
 }
 
 @media (max-width: 920px) {
-    .docs-pair {
+    .docs-inner {
         grid-template-columns: 1fr;
     }
 
+    .docs-toc {
+        position: static;
+    }
+
     .docs-toc ol {
-        columns: 1;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        padding-left: 18px;
+    }
+
+    .docs-pair {
+        grid-template-columns: 1fr;
     }
 }
 
