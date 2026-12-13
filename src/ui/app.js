@@ -1,0 +1,880 @@
+(function () {
+    "use strict";
+
+    const EX = globalThis.EX;
+
+    const state = {
+        selectedId: null,
+        filter: "all",
+        search: "",
+        sort: "recent",
+        addingFolder: false,
+    };
+
+    const $ = (selector, scope) => (scope || document).querySelector(selector);
+
+    function el(tag, attrs, ...children) {
+        const node = document.createElement(tag);
+
+        if (attrs) {
+            for (const [key, value] of Object.entries(attrs)) {
+                if (value == null || value === false) continue;
+                if (key === "class") node.className = value;
+                else if (key === "text") node.textContent = value;
+                else if (key === "value") node.value = value;
+                else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+                else if (value === true) node.setAttribute(key, "");
+                else node.setAttribute(key, value);
+            }
+        }
+
+        for (const child of children.flat()) {
+            if (child == null || child === false) continue;
+            node.append(child.nodeType ? child : document.createTextNode(String(child)));
+        }
+
+        return node;
+    }
+
+    function button(label, onClick, extraClass) {
+        return el("button", { class: "btn" + (extraClass ? " " + extraClass : ""), type: "button", text: label, onclick: onClick });
+    }
+
+    function firstLine(text) {
+        return String(text || "").split("\n").find((line) => line.trim()) || "";
+    }
+
+    function resolveBody(abbr) {
+        const found = EX.store.byAbbr(abbr);
+        return found ? found.body : null;
+    }
+
+    function abbrError(value, currentId) {
+        const abbr = String(value || "").trim();
+        if (!abbr) return "Needs an abbreviation to expand.";
+        if (/\s/.test(abbr)) return "No spaces in an abbreviation.";
+        const clash = EX.store.snippets().find((s) => s.id !== currentId && s.abbr.toLowerCase() === abbr.toLowerCase());
+        if (clash) return "Already used by \u201c" + clash.name + "\u201d.";
+        return "";
+    }
+
+    /* ---------- theme ---------- */
+
+    function applyTheme() {
+        const pref = EX.store.settings().theme || "system";
+        const dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        $("#toggle-theme").textContent = dark ? "Light" : "Dark";
+    }
+
+    /* ---------- sidebar ---------- */
+
+    function navRow(id, label, count) {
+        const row = el("button", { class: "nav-row" + (state.filter === id ? " active" : ""), type: "button" });
+        row.append(el("span", { class: "nav-name", text: label }), el("span", { class: "nav-count", text: String(count) }));
+        row.addEventListener("click", () => {
+            state.filter = id;
+            renderFolders();
+            renderList();
+        });
+        return row;
+    }
+
+    function renderFolders() {
+        const host = $("#folders");
+        const snippets = EX.store.snippets();
+        host.textContent = "";
+
+        host.append(navRow("all", "All snippets", snippets.length));
+        host.append(navRow("fav", "Favorites", snippets.filter((s) => s.favorite).length));
+
+        for (const folder of EX.store.folders()) {
+            const row = navRow(folder.id, folder.name, snippets.filter((s) => s.folderId === folder.id).length);
+            const del = el("button", { class: "nav-del", type: "button", title: "Delete folder", "aria-label": "Delete folder " + folder.name, text: "\u00d7" });
+            del.addEventListener("click", (event) => {
+                event.stopPropagation();
+                if (!window.confirm('Delete folder "' + folder.name + '"? Snippets inside stay in the library.')) return;
+                if (state.filter === folder.id) state.filter = "all";
+                EX.store.deleteFolder(folder.id);
+            });
+            row.append(del);
+            row.addEventListener("dblclick", () => beginRenameFolder(folder, row));
+            host.append(row);
+        }
+
+        if (state.addingFolder) {
+            const input = el("input", { class: "nav-input", type: "text", placeholder: "Folder name", "aria-label": "New folder name" });
+            host.append(input);
+            input.focus();
+            input.addEventListener("keydown", (event) => {
+                if (event.key === "Enter") {
+                    const name = input.value.trim();
+                    if (name) EX.store.createFolder(name);
+                    state.addingFolder = false;
+                    renderFolders();
+                    renderList();
+                } else if (event.key === "Escape") {
+                    state.addingFolder = false;
+                    renderFolders();
+                }
+            });
+            input.addEventListener("blur", () => {
+                if (!state.addingFolder) return;
+                state.addingFolder = false;
+                renderFolders();
+            });
+        }
+    }
+
+    function beginRenameFolder(folder, row) {
+        const nameNode = $(".nav-name", row);
+        if (!nameNode) return;
+        const input = el("input", { class: "nav-input", type: "text", value: folder.name, "aria-label": "Rename folder" });
+        nameNode.replaceWith(input);
+        input.focus();
+        input.select();
+
+        const commit = () => {
+            const name = input.value.trim();
+            if (name && name !== folder.name) EX.store.renameFolder(folder.id, name);
+            else renderFolders();
+        };
+
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") commit();
+            if (event.key === "Escape") {
+                input.value = folder.name;
+                renderFolders();
+            }
+        });
+        input.addEventListener("blur", commit);
+    }
+
+    /* ---------- list ---------- */
+
+    function visibleSnippets() {
+        let items = EX.store.snippets();
+
+        if (state.filter === "fav") items = items.filter((s) => s.favorite);
+        else if (state.filter !== "all") items = items.filter((s) => s.folderId === state.filter);
+
+        const query = state.search.trim().toLowerCase();
+        if (query) {
+            items = items.filter((s) => [s.name, s.abbr, s.hint, s.body].join("\n").toLowerCase().includes(query));
+        }
+
+        if (state.sort === "name") items.sort((a, b) => a.name.localeCompare(b.name));
+        else if (state.sort === "abbr") items.sort((a, b) => a.abbr.localeCompare(b.abbr));
+        else items.sort((a, b) => b.createdAt - a.createdAt);
+
+        return items;
+    }
+
+    function renderList() {
+        const host = $("#list");
+        const items = visibleSnippets();
+        $("#list-count").textContent = String(items.length);
+        host.textContent = "";
+
+        if (!items.length) {
+            const message = state.search ? "Nothing matches that search." : state.filter === "fav" ? "No favourites yet." : "No snippets here yet.";
+            host.append(el("div", { class: "empty-list", text: message }));
+            return;
+        }
+
+        for (const snippet of items) {
+            const row = el("div", {
+                class: "list-row" + (snippet.id === state.selectedId ? " active" : ""),
+                role: "listitem",
+                tabindex: "0",
+            });
+
+            const star = el("span", {
+                class: "star-btn" + (snippet.favorite ? " on" : ""),
+                role: "button",
+                tabindex: "0",
+                title: "Favourite",
+                "aria-label": "Toggle favourite",
+                text: snippet.favorite ? "\u2605" : "\u2606",
+            });
+
+            const toggleFav = (event) => {
+                event.stopPropagation();
+                EX.store.updateSnippet(snippet.id, { favorite: !snippet.favorite });
+            };
+            star.addEventListener("click", toggleFav);
+            star.addEventListener("keydown", (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    toggleFav(event);
+                }
+            });
+
+            const meta = el(
+                "div",
+                { class: "row-meta" },
+                el("span", { class: "abbr-chip", text: snippet.abbr || "no abbr" }),
+                el("span", { class: "row-hint", text: snippet.hint || firstLine(snippet.body) || "Empty body" })
+            );
+
+            row.append(star, el("div", { class: "row-main" }, el("div", { class: "row-name", text: snippet.name || "Untitled snippet" }), meta));
+
+            row.addEventListener("click", () => selectSnippet(snippet.id));
+            row.addEventListener("keydown", (event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    selectSnippet(snippet.id);
+                }
+            });
+
+            host.append(row);
+        }
+    }
+
+    /* ---------- detail ---------- */
+
+    function selectSnippet(id) {
+        state.selectedId = id;
+        renderList();
+        renderDetail();
+    }
+
+    function renderDetail() {
+        const root = $("#detail");
+        root.textContent = "";
+
+        const snippet = state.selectedId ? EX.store.getSnippet(state.selectedId) : null;
+        if (!snippet) {
+            root.append(
+                el(
+                    "div",
+                    { class: "detail-empty" },
+                    el("strong", { text: "No snippet selected" }),
+                    el("span", { text: "Pick one from the list, or start a new one with Ctrl/Cmd + N." })
+                )
+            );
+            return;
+        }
+
+        const fav = el("button", {
+            class: "fav-btn" + (snippet.favorite ? " on" : ""),
+            type: "button",
+            title: "Favourite",
+            "aria-label": "Toggle favourite",
+            text: snippet.favorite ? "\u2605" : "\u2606",
+        });
+        fav.addEventListener("click", () => EX.store.updateSnippet(snippet.id, { favorite: !snippet.favorite }));
+
+        const name = el("input", {
+            class: "name-input",
+            type: "text",
+            value: snippet.name,
+            "aria-label": "Snippet name",
+            spellcheck: "false",
+        });
+        name.addEventListener("input", () => {
+            EX.store.updateSnippet(snippet.id, { name: name.value });
+        });
+
+        const actions = el("div", { class: "row-actions" });
+
+        const copyBtn = button("Copy", async () => {
+            try {
+                await navigator.clipboard.writeText(snippet.body);
+                flash("Body copied");
+            } catch (err) {
+                flash("Clipboard blocked");
+            }
+        });
+        copyBtn.classList.add("opt");
+
+        const dupeBtn = button("Duplicate", () => {
+            const copy = EX.store.duplicateSnippet(snippet.id);
+            if (copy) selectSnippet(copy.id);
+        });
+        dupeBtn.classList.add("opt");
+
+        const deleteBtn = button(
+            "Delete",
+            () => {
+                if (!window.confirm('Delete "' + (snippet.name || "this snippet") + '"?')) return;
+                EX.store.deleteSnippet(snippet.id);
+                selectSnippet((visibleSnippets()[0] || {}).id || null);
+            },
+            "danger"
+        );
+
+        actions.append(copyBtn, dupeBtn, deleteBtn);
+
+        const head = el("div", { class: "detail-head" }, fav, name, actions);
+
+        const editor = el("textarea", {
+            class: "editor",
+            spellcheck: "false",
+            "aria-label": "Snippet body",
+        });
+        editor.value = snippet.body;
+
+        const previewText = el("pre", { class: "preview-text" });
+        const previewBox = el("div", { class: "preview-box" }, previewText);
+
+        const tryInput = el("input", {
+            class: "try-input",
+            type: "text",
+            placeholder: "Type " + (snippet.abbr || ";sig") + " then space",
+            spellcheck: "false",
+            "aria-label": "Try an expansion",
+        });
+
+        const tryRow = el(
+            "div",
+            { class: "try-row" },
+            el("span", { class: "try-label", text: "Try it" }),
+            tryInput
+        );
+
+        previewBox.append(tryRow);
+
+        function paintPreview() {
+            let fills = {};
+            try {
+                const defs = EX.template.fillDefs(editor.value, resolveBody);
+                for (const def of defs) {
+                    if (def.type === "checkbox") fills[def.name] = "x";
+                    else if (def.type === "date") fills[def.name] = new Date().toISOString().slice(0, 10);
+                    else fills[def.name] = def.def !== "" ? def.def : "[" + def.name + "]";
+                }
+            } catch (err) {
+                previewText.textContent = "Template error: " + err.message;
+                previewText.classList.add("preview-error");
+                return;
+            }
+
+            const result = EX.template.render(editor.value, { fills: fills, dryRun: true, cursorMark: "\u25ae", resolve: resolveBody });
+            previewText.classList.toggle("preview-error", !result.ok);
+            previewText.textContent = result.ok ? result.text || "(empty)" : "Template error: " + result.error;
+        }
+
+        let previewTimer = null;
+        function schedulePreview() {
+            clearTimeout(previewTimer);
+            previewTimer = setTimeout(paintPreview, 120);
+        }
+
+        editor.addEventListener("input", () => {
+            EX.store.updateSnippet(snippet.id, { body: editor.value });
+            schedulePreview();
+        });
+
+        tryInput.addEventListener("keydown", async (event) => {
+            if (event.isComposing) return;
+            const delimiter = EX.trigger.delimiterFromEvent(event);
+            if (delimiter == null) return;
+
+            const before = EX.trigger.fieldTextBefore(tryInput);
+            const index = EX.trigger.buildIndex(EX.store.snippets());
+            const match = EX.trigger.lookup(index, before.word);
+            if (!match) return;
+
+            event.preventDefault();
+            const done = await expandInto(tryInput, before, match, delimiter);
+            if (done) flash("Expanded " + match.abbr);
+        });
+
+        const syncLabel = el(
+            "div",
+            { class: "section-label" },
+            el("span", { text: "Body" }),
+            el("button", { class: "link-btn", type: "button", text: "syntax guide", onclick: openHelp })
+        );
+
+        const previewLabel = el(
+            "div",
+            { class: "section-label" },
+            el("span", { text: "Preview" }),
+            el("span", { class: "mono-note", text: "defaults, blanks as [field]" })
+        );
+
+        const abbrInput = el("input", {
+            type: "text",
+            value: snippet.abbr,
+            placeholder: ";abbr",
+            spellcheck: "false",
+            "aria-label": "Abbreviation",
+        });
+        const abbrNote = el("div", { class: "field-error", text: abbrError(snippet.abbr, snippet.id) });
+
+        abbrInput.addEventListener("input", () => {
+            const clean = abbrInput.value.replace(/\s+/g, "");
+            if (clean !== abbrInput.value) abbrInput.value = clean;
+            abbrNote.textContent = abbrError(clean, snippet.id);
+            EX.store.updateSnippet(snippet.id, { abbr: clean });
+        });
+
+        const folderSelect = el("select", { "aria-label": "Folder" }, el("option", { value: "", text: "No folder" }));
+        for (const folder of EX.store.folders()) {
+            folderSelect.append(el("option", { value: folder.id, text: folder.name }));
+        }
+        folderSelect.value = snippet.folderId || "";
+        folderSelect.addEventListener("change", () => {
+            EX.store.updateSnippet(snippet.id, { folderId: folderSelect.value || null });
+        });
+
+        const caseSelect = el(
+            "select",
+            { "aria-label": "Case sensitivity" },
+            el("option", { value: "any", text: "Any case" }),
+            el("option", { value: "exact", text: "Match case" })
+        );
+        caseSelect.value = snippet.caseSensitive ? "exact" : "any";
+        caseSelect.addEventListener("change", () => {
+            EX.store.updateSnippet(snippet.id, { caseSensitive: caseSelect.value === "exact" });
+        });
+
+        const hintInput = el("input", {
+            type: "text",
+            value: snippet.hint || "",
+            placeholder: "Shown under the name",
+            spellcheck: "false",
+            "aria-label": "Hint",
+        });
+        hintInput.addEventListener("input", () => {
+            EX.store.updateSnippet(snippet.id, { hint: hintInput.value });
+        });
+
+        const descInput = el("textarea", { spellcheck: "false", "aria-label": "Description", placeholder: "What this snippet is for, when to reach for it." });
+        descInput.value = snippet.desc || "";
+        descInput.addEventListener("input", () => {
+            EX.store.updateSnippet(snippet.id, { desc: descInput.value });
+        });
+
+        const props = el(
+            "div",
+            { class: "props" },
+            el(
+                "div",
+                { class: "props-left" },
+                el("label", { class: "field" }, el("span", { text: "Abbreviation" }), abbrInput, abbrNote),
+                el("label", { class: "field" }, el("span", { text: "Folder" }), folderSelect),
+                el("label", { class: "field" }, el("span", { text: "Case" }), caseSelect),
+                el("label", { class: "field" }, el("span", { text: "Hint" }), hintInput)
+            ),
+            el("label", { class: "field" }, el("span", { text: "Description" }), descInput)
+        );
+
+        root.append(
+            head,
+            el(
+                "div",
+                { class: "detail-body" },
+                el("div", {}, syncLabel, editor),
+                el("div", {}, previewLabel, previewBox),
+                props
+            )
+        );
+
+        paintPreview();
+    }
+
+    /* ---------- expansion ---------- */
+
+    function readClipboard(source) {
+        if (!source.includes("{{clipboard}}")) return Promise.resolve(null);
+        if (!navigator.clipboard || !navigator.clipboard.readText) return Promise.resolve("");
+        return navigator.clipboard.readText().catch(() => "");
+    }
+
+    async function expandInto(field, before, snippet, delimiter) {
+        let defs = [];
+        try {
+            defs = EX.template.fillDefs(snippet.body, resolveBody);
+        } catch (err) {
+            flash("Template error: " + err.message);
+            return false;
+        }
+
+        let fills = {};
+        if (defs.length) {
+            const answer = await askFills(defs, snippet);
+            if (!answer) return false;
+            fills = answer;
+        }
+
+        const clipboard = await readClipboard(snippet.body);
+        const result = EX.template.render(snippet.body, { fills: fills, clipboard: clipboard, resolve: resolveBody });
+        if (!result.ok) {
+            flash("Template error: " + result.error);
+            return false;
+        }
+
+        const marker = EX.template.cursorMark;
+        let text = result.text;
+        const cursorAt = text.indexOf(marker);
+        if (cursorAt >= 0) text = text.split(marker).join("");
+
+        EX.trigger.insertIntoField(field, before.start, before.end, text + delimiter);
+
+        if (cursorAt >= 0) {
+            const caret = before.start + cursorAt;
+            field.setSelectionRange(caret, caret);
+        }
+
+        return true;
+    }
+
+    function askFills(defs, snippet) {
+        return new Promise((resolve) => {
+            const fields = [];
+            const content = el("div", { class: "fill-form" });
+            let settled = false;
+
+            const finish = (value) => {
+                if (settled) return;
+                settled = true;
+                modal.close();
+                resolve(value);
+            };
+
+            for (const def of defs) {
+                const id = "fill-" + def.name.replace(/[^A-Za-z0-9]+/g, "-");
+                let input;
+
+                if (def.type === "select") {
+                    input = el("select", { id: id });
+                    for (const option of def.options) input.append(el("option", { value: option, text: option }));
+                } else if (def.type === "checkbox") {
+                    input = el("input", { id: id, type: "checkbox" });
+                } else if (def.type === "date") {
+                    input = el("input", { id: id, type: "date" });
+                    input.value = new Date().toISOString().slice(0, 10);
+                } else {
+                    input = el("input", { id: id, type: "text", value: def.def || "", spellcheck: "false" });
+                }
+
+                input.className = "fill-input";
+                const wrap = el("label", { class: "field" + (def.type === "checkbox" ? " check" : ""), for: id }, el("span", { text: def.name }), input);
+                fields.push({ def: def, input: input });
+                content.append(wrap);
+
+                if (def.type !== "checkbox") {
+                    input.addEventListener("keydown", (event) => {
+                        if (event.key === "Enter") {
+                            event.preventDefault();
+                            submit();
+                        }
+                    });
+                }
+            }
+
+            const submit = () => {
+                const values = {};
+                for (const field of fields) {
+                    values[field.def.name] = field.def.type === "checkbox" ? (field.input.checked ? "x" : "") : field.input.value;
+                }
+                finish(values);
+            };
+
+            const modal = openModal({
+                title: "Fill in \u2014 " + (snippet.abbr || snippet.name),
+                content: content,
+                narrow: true,
+                actions: [button("Cancel", () => finish(null)), el("button", { class: "primary-btn", type: "button", text: "Insert", onclick: submit })],
+                onClose: () => {
+                    if (!settled) {
+                        settled = true;
+                        resolve(null);
+                    }
+                },
+            });
+        });
+    }
+
+    /* ---------- modals ---------- */
+
+    function openModal(options) {
+        const root = $("#modal-root");
+        const overlay = el("div", { class: "modal-overlay" });
+        const dialog = el("div", {
+            class: "modal" + (options.narrow ? " narrow" : ""),
+            role: "dialog",
+            "aria-modal": "true",
+            "aria-label": options.title,
+        });
+
+        const closeBtn = el("button", { class: "x-btn", type: "button", "aria-label": "Close", text: "\u00d7" });
+        const head = el("div", { class: "modal-head" }, el("h2", { text: options.title }), closeBtn);
+        const body = el("div", { class: "modal-body" });
+
+        if (options.content) body.append(options.content);
+
+        dialog.append(head, body);
+        if (options.actions) dialog.append(el("div", { class: "modal-foot" }, ...options.actions));
+        overlay.append(dialog);
+        root.append(overlay);
+
+        function close() {
+            if (!overlay.isConnected) return;
+            overlay.remove();
+            document.removeEventListener("keydown", onKey, true);
+            if (options.onClose) options.onClose();
+        }
+
+        function onKey(event) {
+            if (event.key === "Escape") {
+                event.stopPropagation();
+                close();
+            }
+        }
+
+        overlay.addEventListener("mousedown", (event) => {
+            if (event.target === overlay) close();
+        });
+        closeBtn.addEventListener("click", close);
+        document.addEventListener("keydown", onKey, true);
+
+        const focusTarget = dialog.querySelector("input:not([type=checkbox]), select, textarea, button.primary-btn");
+        if (focusTarget) setTimeout(() => focusTarget.focus(), 0);
+
+        return { close: close, dialog: dialog, body: body };
+    }
+
+    function openSettings() {
+        const content = el("div", {});
+
+        const themeSelect = el(
+            "select",
+            {},
+            el("option", { value: "system", text: "Match the system" }),
+            el("option", { value: "light", text: "Light" }),
+            el("option", { value: "dark", text: "Dark" })
+        );
+        themeSelect.value = EX.store.settings().theme || "system";
+        themeSelect.addEventListener("change", () => {
+            EX.store.setSetting("theme", themeSelect.value);
+            applyTheme();
+        });
+
+        const hosts = el("textarea", { spellcheck: "false", placeholder: "example.com\n*.example.org" });
+        hosts.value = EX.store.settings().excludedHosts || "";
+        hosts.addEventListener("input", () => EX.store.setSetting("excludedHosts", hosts.value));
+
+        const file = el("input", { type: "file", accept: "application/json,.json", style: "display:none" });
+        file.addEventListener("change", async () => {
+            const picked = file.files && file.files[0];
+            if (!picked) return;
+            const text = await picked.text();
+            try {
+                EX.store.importJSON(text);
+                state.selectedId = (EX.store.snippets()[0] || {}).id || null;
+                state.filter = "all";
+                renderAll();
+                flash("Library imported");
+            } catch (err) {
+                window.alert("Import failed: " + err.message);
+            }
+        });
+
+        const exportBtn = button("Export JSON", async () => {
+            try {
+                await navigator.clipboard.writeText(EX.store.exportJSON());
+                flash("Library JSON copied");
+            } catch (err) {
+                const blob = new Blob([EX.store.exportJSON()], { type: "application/json" });
+                const url = URL.createObjectURL(blob);
+                const link = el("a", { href: url, download: "expand-library.json" });
+                document.body.append(link);
+                link.click();
+                link.remove();
+                URL.revokeObjectURL(url);
+            }
+        });
+
+        const importBtn = button("Import JSON", () => file.click());
+
+        content.append(
+            el("label", { class: "field" }, el("span", { text: "Theme" }), themeSelect),
+            el(
+                "label",
+                { class: "field" },
+                el("span", { text: "Never expand on these sites (extension)" }),
+                hosts
+            ),
+            el("div", { class: "row-actions" }, exportBtn, importBtn, file)
+        );
+
+        const modal = openModal({
+            title: "Settings",
+            content: content,
+            actions: [el("button", { class: "primary-btn", type: "button", text: "Done", onclick: () => modal.close() })],
+        });
+    }
+
+    function openHelp() {
+        const rows = [
+            ["{{fill:Client}}", "Ask for a value. Blank answer renders empty."],
+            ["{{fill:Client|Acme}}", "Text field with a default."],
+            ["{{fill:Plan|select:Basic, Pro}}", "Menu; the first option is the default."],
+            ["{{fill:Rush|checkbox}}", "x when ticked, empty when not."],
+            ["{{fill:Due|date}}", "Date picker, ISO value."],
+            ["{{date:MMMM D, YYYY}}", "Date tokens: YYYY YY MMMM MMM MM M DD D ddd dddd HH hh mm ss A a."],
+            ["{{time:HH:mm}}", "Clock time, same format tokens."],
+            ["{{clipboard}}", "Whatever is on the clipboard when it expands."],
+            ["{{cursor}}", "Where the caret lands after insertion."],
+            ["{{uuid}} / {{random:a,b,c}}", "Fresh id, or one of the options."],
+            ["{{snippet:;sig}}", "Inline another snippet."],
+            ["{{set total = 2 + 3}}", "Store a variable for later tokens."],
+            ["{{= total * 2}}", "Print an expression."],
+            ["{{if hours > 20}} ... {{else}} ... {{/if}}", "Conditional blocks, {{elseif}} also works."],
+            ["+ - * / % ** ( )", "Arithmetic, with comparisons == != < <= > >= and && || !."],
+            ["num upper lower cap trim len round money today addDays", "Helpers you can call inside {{= ...}}."],
+            [";sig then space", "Expansion fires when the delimiter is typed, in any text field. Matching case is a per-snippet setting."],
+        ];
+
+        const list = el("ul", { class: "help-list" });
+        for (const [code, desc] of rows) {
+            list.append(el("li", {}, el("code", { text: code }), el("span", { text: desc })));
+        }
+
+        const content = el(
+            "div",
+            {},
+            el("h3", { class: "help-h", text: "Snippet language" }),
+            list,
+            el("h3", { class: "help-h", text: "Triggers" }),
+            el("p", { class: "help-note", text: "Abbreviations expand on the delimiter that ends the word: space, tab, enter, or punctuation. Fill-ins show a small form, then the whole block lands. Case-sensitive matching is off unless a snippet says otherwise." })
+        );
+
+        const modal = openModal({ title: "Syntax guide", content: content, actions: [button("Close", () => modal.close())] });
+    }
+
+    /* ---------- status ---------- */
+
+    let flashTimer = null;
+
+    function updateStatus() {
+        const count = EX.store.snippets().length;
+        const folders = EX.store.folders().length;
+        $("#status-left").textContent = count + (count === 1 ? " snippet" : " snippets") + " \u00b7 " + folders + (folders === 1 ? " folder" : " folders");
+        if (!flashTimer) $("#status-right").textContent = "Autosave on";
+    }
+
+    function flash(message) {
+        const node = $("#status-right");
+        node.textContent = message;
+        node.classList.add("flash");
+        clearTimeout(flashTimer);
+        flashTimer = setTimeout(() => {
+            flashTimer = null;
+            node.classList.remove("flash");
+            node.textContent = "Autosave on";
+        }, 1600);
+    }
+
+    /* ---------- boot ---------- */
+
+    function renderAll() {
+        if (state.selectedId && !EX.store.getSnippet(state.selectedId)) state.selectedId = null;
+        applyTheme();
+        renderFolders();
+        renderList();
+        renderDetail();
+        updateStatus();
+    }
+
+    function newSnippet() {
+        const folderId = state.filter !== "all" && state.filter !== "fav" ? state.filter : null;
+        const snippet = EX.store.createSnippet({ name: "Untitled snippet", abbr: "", folderId: folderId });
+        state.selectedId = snippet.id;
+        state.search = "";
+        $("#search").value = "";
+        if (state.filter === "fav") state.filter = "all";
+        renderFolders();
+        renderList();
+        renderDetail();
+        updateStatus();
+        const nameInput = $(".name-input");
+        if (nameInput) {
+            nameInput.focus();
+            nameInput.select();
+        }
+    }
+
+    async function boot() {
+        await EX.store.init();
+
+        $("#toggle-theme").addEventListener("click", () => {
+            const dark = document.documentElement.dataset.theme === "dark";
+            EX.store.setSetting("theme", dark ? "light" : "dark");
+            applyTheme();
+        });
+
+        $("#open-settings").addEventListener("click", openSettings);
+
+        $("#new-snippet").addEventListener("click", newSnippet);
+
+        $("#new-folder").addEventListener("click", () => {
+            state.addingFolder = !state.addingFolder;
+            renderFolders();
+        });
+
+        $("#search").addEventListener("input", (event) => {
+            state.search = event.target.value;
+            renderList();
+        });
+
+        $("#sort").addEventListener("change", (event) => {
+            state.sort = event.target.value;
+            renderList();
+        });
+
+        window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
+            if ((EX.store.settings().theme || "system") === "system") applyTheme();
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if ($(".modal-overlay")) return;
+            const mod = event.metaKey || event.ctrlKey;
+            if (!mod) return;
+            if (event.key.toLowerCase() === "k") {
+                event.preventDefault();
+                $("#search").focus();
+                $("#search").select();
+            } else if (event.key.toLowerCase() === "n") {
+                event.preventDefault();
+                newSnippet();
+            }
+        });
+
+        EX.store.onChange((event) => {
+            if (event.type === "saved") {
+                $("#status-right").textContent = "Saved " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                return;
+            }
+
+            if (event.type === "external") {
+                renderAll();
+                return;
+            }
+
+            if (event.type === "settings") {
+                applyTheme();
+                updateStatus();
+                return;
+            }
+
+            renderFolders();
+            renderList();
+            updateStatus();
+
+            if (event.type === "folders") renderDetail();
+        });
+
+        state.selectedId = (EX.store.snippets()[0] || {}).id || null;
+        renderAll();
+    }
+
+    boot().catch((err) => {
+        console.error(err);
+        document.body.textContent = "Could not start: " + err.message;
+    });
+})();

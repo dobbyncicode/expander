@@ -1,0 +1,202 @@
+const fs = require("fs");
+const path = require("path");
+const vm = require("vm");
+
+const sandbox = {};
+vm.createContext(sandbox);
+
+for (const file of ["src/core/expr.js", "src/core/template.js", "src/core/trigger.js"]) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "..", file), "utf8"), sandbox, { filename: file });
+}
+
+const EX = sandbox.EX;
+let passed = 0;
+const failures = [];
+
+function check(name, actual, expected) {
+    const ok = Object.is(actual, expected);
+    if (ok) passed++;
+    else failures.push({ name, actual, expected });
+}
+
+function checkDeep(name, actual, expected) {
+    const ok = JSON.stringify(actual) === JSON.stringify(expected);
+    if (ok) passed++;
+    else failures.push({ name, actual, expected });
+}
+
+function throws(name, fn, fragment) {
+    try {
+        fn();
+        failures.push({ name, actual: "no throw", expected: fragment });
+    } catch (err) {
+        if (String(err.message).includes(fragment)) passed++;
+        else failures.push({ name, actual: err.message, expected: fragment });
+    }
+}
+
+/* ---------- expressions ---------- */
+
+check("precedence", EX.expr.evaluate("2 + 3 * 4"), 14);
+check("parens", EX.expr.evaluate("(2 + 3) * 4"), 20);
+check("division", EX.expr.evaluate("10 / 4"), 2.5);
+check("power right assoc", EX.expr.evaluate("2 ** 3 ** 2"), 512);
+check("modulo", EX.expr.evaluate("7 % 4"), 3);
+check("unary minus", EX.expr.evaluate("-(3 + 4)"), -7);
+check("string concat", EX.expr.evaluate('"a" + 1'), "a1");
+check("string funcs", EX.expr.evaluate('upper("hi") + lower("LO")'), "HIlo");
+check("defaults", EX.expr.evaluate('trim("  x  ") + cap("ok")'), "xOk");
+check("comparison numeric", EX.expr.evaluate('num("8") * 120'), 960);
+check("comparison chain", EX.expr.evaluate("3 > 2 && 2 >= 2"), true);
+check("or short circuit", EX.expr.evaluate("false || 5 > 2"), true);
+check("not", EX.expr.evaluate("!false"), true);
+check("money", EX.expr.evaluate("money(960)"), "960.00");
+check("money rounds", EX.expr.evaluate("money(2 * 0.1)"), "0.20");
+check("round", EX.expr.evaluate("round(1.2345, 2)"), 1.23);
+check("min max", EX.expr.evaluate("max(1, 9, 3) + min(4, 2)"), 11);
+check("loose equality", EX.expr.evaluate('"5" == 5'), true);
+check("null renders empty", EX.expr.formatValue(null), "");
+check("bool format", EX.expr.formatValue(true), "true");
+
+const dateShape = EX.expr.evaluate('addDays(7, "YYYY-MM-DD")');
+check("addDays shape", /^\d{4}-\d{2}-\d{2}$/.test(dateShape), true);
+check("date tokens", EX.expr.fmtDate(new Date(2026, 0, 5), "ddd, MMM D YYYY"), "Mon, Jan 5 2026");
+
+throws("unknown variable", () => EX.expr.evaluate("nope + 1"), 'unknown variable "nope"');
+throws("unknown function", () => EX.expr.evaluate("nope(1)"), "unknown function");
+throws("unterminated string", () => EX.expr.evaluate('"abc'), "unterminated string");
+throws("trailing input", () => EX.expr.evaluate("1 2"), "trailing input");
+
+/* ---------- template basics ---------- */
+
+const resolve = (abbr) => {
+    const library = {
+        ";sig": "Alex",
+        ";nested": "Hi {{snippet:;sig}}",
+        ";loop": "{{snippet:;loop}}",
+    };
+    return Object.prototype.hasOwnProperty.call(library, abbr) ? library[abbr] : null;
+};
+
+check("plain text", EX.template.render("hello", {}).text, "hello");
+check("expression token", EX.template.render("Total: {{= 2 * 5}}", {}).text, "Total: 10");
+check("set token", EX.template.render("{{set x = 5}}{{set y = x * 2}}{{= y}}", {}).text, "10");
+check("date token", /^\d{4}-\d{2}-\d{2}$/.test(EX.template.render("{{date}}", {}).text), true);
+check("random token", ["a", "b"].includes(EX.template.render("{{random:a,b}}", {}).text), true);
+check("uuid shape", /^[0-9a-f-]{36}$/.test(EX.template.render("{{uuid}}", {}).text), true);
+check("cursor marker", EX.template.render("a{{cursor}}b", {}).text, "a\u0000b");
+check("clipboard dry run", EX.template.render("{{clipboard}}", { dryRun: true }).text, "[clipboard]");
+check("clipboard value", EX.template.render("{{clipboard}}", { clipboard: "pasted" }).text, "pasted");
+check("fill default dry run", EX.template.render("{{fill:Client|Acme}}", { dryRun: true }).text, "Acme");
+check("fill placeholder dry run", EX.template.render("{{fill:Client}}", { dryRun: true }).text, "[Client]");
+check("fill select dry run", EX.template.render("{{fill:Plan|select:Basic,Pro}}", { dryRun: true }).text, "Basic");
+check("fill checkbox dry run", EX.template.render("{{fill:Rush|checkbox}}", { dryRun: true }).text, "x");
+check("fill answer", EX.template.render("{{fill:Client}}", { fills: { Client: "Contoso" } }).text, "Contoso");
+check("fills become variables", EX.template.render("{{= upper(Client)}}", { fills: { Client: "acme" } }).text, "ACME");
+check("empty fill", EX.template.render("[{{fill:Rush|checkbox}}]", { fills: { Rush: "" } }).text, "[]");
+check("snippet include", EX.template.render("{{snippet:;sig}}!", { resolve }).text, "Alex!");
+check("nested include", EX.template.render("{{snippet:;nested}}", { resolve }).text, "Hi Alex");
+
+const includeFail = EX.template.render("{{snippet:;missing}}", { resolve });
+check("missing include errors", includeFail.ok, false);
+const cycle = EX.template.render("{{snippet:;loop}}", { resolve });
+check("cycle errors", cycle.ok, false);
+
+/* ---------- template control flow ---------- */
+
+check("if true", EX.template.render("{{if 2 > 1}}yes{{/if}}", {}).text, "yes");
+check("if false", EX.template.render("{{if 2 < 1}}yes{{/if}}", {}).text, "");
+check("if else true", EX.template.render("{{if true}}a{{else}}b{{/if}}", {}).text, "a");
+check("if else false", EX.template.render("{{if false}}a{{else}}b{{/if}}", {}).text, "b");
+check(
+    "elseif chain",
+    EX.template.render("{{if 1 > 2}}a{{elseif 2 > 1}}b{{else}}c{{/if}}", {}).text,
+    "b"
+);
+check(
+    "nested if",
+    EX.template.render("{{if true}}[{{if false}}x{{else}}y{{/if}}]{{/if}}", {}).text,
+    "[y]"
+);
+check(
+    "condition on fills",
+    EX.template.render("{{if num(Hours) > 20}}priority{{else}}standard{{/if}}", { fills: { Hours: "24" } }).text,
+    "priority"
+);
+check(
+    "invoice seed shape",
+    EX.template.render(
+        "{{set hours = num(Hours)}}{{set rate = num(Rate)}}{{set subtotal = hours * rate}}{{if subtotal > 1500}}big {{= money(subtotal * 0.9)}}{{else}}small {{= money(subtotal)}}{{/if}}",
+        { fills: { Hours: "10", Rate: "120" } }
+    ).text,
+    "small 1,200.00"
+);
+
+const brokenIf = EX.template.render("{{if true}}x", {});
+check("missing endif errors", brokenIf.ok, false);
+const strayElse = EX.template.render("{{else}}", {});
+check("stray else errors", strayElse.ok, false);
+const unknownTag = EX.template.render("{{nope:1}}", {});
+check("unknown tag errors", unknownTag.ok, false);
+const badSet = EX.template.render("{{set 5}}", {});
+check("bad set errors", badSet.ok, false);
+
+/* ---------- fill definitions ---------- */
+
+const defs = EX.template.fillDefs("{{fill:Client|Acme}} {{fill:Plan|select:A,B}} {{fill:Done|checkbox}} {{fill:Due|date}} {{fill:Client}}");
+checkDeep(
+    "fill defs",
+    defs,
+    [
+        { name: "Client", type: "text", options: [], def: "Acme" },
+        { name: "Plan", type: "select", options: ["A", "B"], def: "A" },
+        { name: "Done", type: "checkbox", options: [], def: "" },
+        { name: "Due", type: "date", options: [], def: "" },
+    ]
+);
+checkDeep(
+    "fill defs unique",
+    EX.template.fillDefs("{{fill:A}} {{fill:A}}"),
+    [{ name: "A", type: "text", options: [], def: "" }]
+);
+
+/* ---------- triggers ---------- */
+
+check("word before", EX.trigger.wordBefore("hello ;sig"), ";sig");
+check("word before punctuation", EX.trigger.wordBefore("hello, ;sig"), ";sig");
+check("word before empty", EX.trigger.wordBefore("hello "), "");
+check("delimiter space", EX.trigger.delimiterFromEvent({ key: " " }), " ");
+check("delimiter enter", EX.trigger.delimiterFromEvent({ key: "Enter" }), "\n");
+check("delimiter letter", EX.trigger.delimiterFromEvent({ key: "a" }), null);
+
+const lib = [
+    { abbr: ";sig", body: "one", caseSensitive: false },
+    { abbr: "Zed", body: "two", caseSensitive: true },
+    { abbr: ";dup", body: "first", caseSensitive: false },
+    { abbr: ";dup", body: "second", caseSensitive: false },
+];
+const index = EX.trigger.buildIndex(lib);
+check("lookup exact", EX.trigger.lookup(index, ";sig").body, "one");
+check("lookup any case", EX.trigger.lookup(index, ";SIG").body, "one");
+check("case sensitive miss", EX.trigger.lookup(index, "zed"), null);
+check("case sensitive hit", EX.trigger.lookup(index, "Zed").body, "two");
+check("duplicate keeps first", EX.trigger.lookup(index, ";dup").body, "first");
+check("lookup miss", EX.trigger.lookup(index, "nope"), null);
+
+check("host block exact", EX.trigger.hostBlocked("github.com", "github.com"), true);
+check("host block suffix", EX.trigger.hostBlocked("gist.github.com", "github.com"), true);
+check("host block wildcard", EX.trigger.hostBlocked("mail.example.com", "*.example.com"), true);
+check("host block miss", EX.trigger.hostBlocked("example.com", "github.com"), false);
+check("host block empty", EX.trigger.hostBlocked("example.com", ""), false);
+
+/* ---------- report ---------- */
+
+if (failures.length) {
+    for (const failure of failures) {
+        console.error("FAIL " + failure.name + ": got " + JSON.stringify(failure.actual) + ", want " + JSON.stringify(failure.expected));
+    }
+    console.error("\n" + passed + " passed, " + failures.length + " failed");
+    process.exit(1);
+}
+
+console.log(passed + " passed, 0 failed");

@@ -1,0 +1,32 @@
+{
+    "manifest_version": 3,
+    "name": "Expand — snippets",
+    "version": "0.1.0",
+    "description": "Type an abbreviation, get the whole snippet. Fill-ins, tokens, arithmetic and conditionals, on any site.",
+    "permissions": ["storage", "clipboardRead", "tabs"],
+    "host_permissions": ["<all_urls>"],
+    "action": {
+        "default_title": "Open Expand",
+        "default_icon": {
+            "16": "assets/icons/icon16.png",
+            "48": "assets/icons/icon48.png",
+            "128": "assets/icons/icon128.png"
+        }
+    },
+    "background": {
+        "service_worker": "src/ext/background.js"
+    },
+    "content_scripts": [
+        {
+            "matches": ["<all_urls>"],
+            "js": ["src/core/expr.js", "src/core/template.js", "src/core/trigger.js", "src/ext/content.js"],
+            "run_at": "document_idle",
+            "all_frames": true
+        }
+    ],
+    "icons": {
+        "16": "assets/icons/icon16.png",
+        "48": "assets/icons/icon48.png",
+        "128": "assets/icons/icon128.png"
+    }
+}

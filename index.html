@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Expand — snippets</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+    <div class="shell">
+        <aside class="sidebar">
+            <div class="brand">
+                <span class="brand-mark">E</span>
+                <span class="brand-name">Expand</span>
+            </div>
+
+            <input id="search" class="search" type="search" placeholder="Search snippets" autocomplete="off" spellcheck="false" aria-label="Search snippets">
+
+            <div class="sort-wrap">
+                <label class="sort-label" for="sort">Sort</label>
+                <select id="sort" class="sort" aria-label="Sort snippets">
+                    <option value="recent">Recent</option>
+                    <option value="name">Name</option>
+                    <option value="abbr">Abbreviation</option>
+                </select>
+            </div>
+
+            <div class="nav-head">
+                <span>Folders</span>
+                <button id="new-folder" type="button" title="New folder" aria-label="New folder">+</button>
+            </div>
+
+            <nav id="folders" class="folders" aria-label="Folders"></nav>
+
+            <div class="sidebar-foot">
+                <button id="open-settings" class="btn" type="button">Settings</button>
+                <button id="toggle-theme" class="btn" type="button">Dark</button>
+            </div>
+        </aside>
+
+        <section class="list-pane" aria-label="Snippets">
+            <div class="pane-head">
+                <h1>Snippets <span id="list-count" class="count"></span></h1>
+                <button id="new-snippet" class="primary-btn" type="button">+ New</button>
+            </div>
+            <div id="list" class="list" role="list"></div>
+        </section>
+
+        <main id="detail" class="detail" aria-label="Snippet detail"></main>
+    </div>
+
+    <div class="statusbar">
+        <span id="status-left"></span>
+        <span id="status-right"></span>
+    </div>
+
+    <div id="modal-root"></div>
+
+    <script src="src/core/expr.js"></script>
+    <script src="src/core/template.js"></script>
+    <script src="src/core/trigger.js"></script>
+    <script src="src/core/store.js"></script>
+    <script src="src/ui/app.js"></script>
+</body>
+</html>
