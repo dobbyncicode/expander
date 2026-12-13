@@ -46,8 +46,7 @@
     }
 
     function resolveBody(abbr) {
-        const wanted = String(abbr).toLowerCase();
-        const hit = snippets.find((s) => s.abbr.toLowerCase() === wanted);
+        const hit = EX.trigger.matchAbbr(snippets, abbr);
         return hit ? hit.body : null;
     }
 

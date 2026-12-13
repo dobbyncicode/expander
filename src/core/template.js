@@ -315,7 +315,7 @@
         { tag: "cursor", label: "{{cursor}}", detail: "caret lands here after insert", text: "{{cursor}}", back: 0, keys: "cursor caret position" },
         { tag: "uuid", label: "{{uuid}}", detail: "fresh random id", text: "{{uuid}}", back: 0, keys: "uuid id guid" },
         { tag: "random", label: "{{random:a,b,c}}", detail: "one of the options", text: "{{random:a,b,c}}", back: 0, keys: "random pick choose" },
-        { tag: "include", label: "{{snippet:;sig}}", detail: "inline another snippet", text: "{{snippet:;sig}}", back: 0, keys: "snippet include inline nest" },
+        { tag: "include", label: "{{snippet:…}}", detail: "run another snippet inline \u2014 its abbreviation goes inside", text: "{{snippet:}}", back: 2, keys: "snippet include inline nest" },
         { tag: "set", label: "{{set total = 2 + 3}}", detail: "store a variable for later tokens", text: "{{set total = 2 + 3}}", back: 0, keys: "set variable store" },
         { tag: "print", label: "{{= 2 + 3}}", detail: "print an expression", text: "{{= }}", back: 3, keys: "print expression equals" },
         { tag: "if", label: "{{if x > 5}}…{{else}}…{{/if}}", detail: "conditional block, {{elseif}} also works", text: "{{if }}{{else}}{{/if}}", back: 17, keys: "if else conditional branch elseif" },

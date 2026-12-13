@@ -1110,7 +1110,7 @@
             ["{{clipboard}}", "Whatever is on the clipboard when it expands."],
             ["{{cursor}}", "Where the caret lands after insertion."],
             ["{{uuid}} / {{random:a,b,c}}", "Fresh id, or one of the options."],
-            ["{{snippet:;other}}", "Inline another snippet \u2014 use its whole abbreviation, semicolon included."],
+            ["{{snippet:abbr}}", "Inline another snippet. With or without the semicolon \u2014 both resolve."],
             ["{{set total = 2 + 3}}", "Store a variable for later tokens."],
             ["{{= total * 2}}", "Print an expression."],
             ["{{if hours > 20}} ... {{else}} ... {{/if}}", "Conditional blocks, {{elseif}} also works."],
@@ -1189,60 +1189,77 @@
     let docsBuilt = false;
 
     function docsHTML() {
-        const helperRows = EX.template.HELPERS.concat(EX.template.FN_HELPERS)
-            .map((h) => "<tr><td><code>" + h.label + "</code></td><td>" + h.detail + "</td></tr>")
-            .join("");
-
         return [
             {
-                h: "A snippet is a block of text with blanks",
+                h: "How a snippet expands",
                 html:
-                    '<p>You write the block once. In the middle you leave holes. On any page you type the snippet\u2019s <strong>abbreviation</strong>, and Expand swaps the abbreviation for the whole block with the holes filled in.</p>' +
-                    '<p>Typing <code>;sig</code> and pressing space drops in the signature. The semicolon is a search key, not a rule: type just <code>sig</code> and a list appears as you type \u2014 pick with \u2191\u2193, insert with <kbd>Tab</kbd>, back out with <kbd>Esc</kbd>. Typing the full abbreviation and a space works too.</p>',
+                    "<p>A snippet is one block of text you keep typing. Somewhere in it there are blanks. Out in the wild \u2014 an email, a ticket, a chat box \u2014 you type the snippet\u2019s <strong>abbreviation</strong> followed by the character that ends the word: a space, tab, enter, or punctuation. Expand deletes the abbreviation and puts the block in its place, blanks filled.</p>" +
+                    "<p>Take a snippet with the abbreviation <code>addr</code> and this body:</p>" +
+                    "<pre>742 Evergreen Terrace\nSpringfield, OR 97477</pre>" +
+                    "<p>Anywhere, type <code>addr</code> then a space. The two lines land; the caret sits where the space was. Nothing else on the page changes.</p>" +
+                    "<p>The semicolon you may have seen \u2014 <code>;addr</code> \u2014 is a habit, not a rule. It marks abbreviations visually in the list, and it works as a search key: typing <code>;</code> alone opens the list. But <code>addr</code> and <code>;addr</code> expand the same way.</p>" +
+                    "<p>While you type, matching snippets appear in a list beside the caret. Keep typing to narrow it, \u2191\u2193 to move, <kbd>Tab</kbd> to insert the highlighted one, <kbd>Esc</kbd> to close. The list is a shortcut \u2014 expansions fire exactly the same without it.</p>",
             },
             {
                 h: "Fill-ins: the blanks",
                 html:
-                    "<p><code>{{fill:Client}}</code> is a blank. When the snippet expands, a small form opens; fill it, press Enter, and the value lands everywhere that blank appears.</p>" +
-                    '<pre>{{fill:Client}}              a blank labelled Client\n{{fill:Client|Acme}}        same, but "Acme" if you just press Enter\n{{fill:Plan|select:Basic, Pro}}   a dropdown menu\n{{fill:Paid|checkbox}}      "x" when ticked, nothing when not\n{{fill:Due|date}}           a date picker</pre>' +
-                    '<p class="tip">One form covers the whole snippet \u2014 the same blank used twice asks once.</p>',
+                    "<p><code>{{fill:Client}}</code> is a blank. When the snippet expands, a small form opens with one field per blank. Type, press Enter, and each value lands everywhere its blank appears.</p>" +
+                    "<pre>Hi {{fill:Name}},\n\nYour {{fill:Item|coffee grinder}} ships tomorrow.\nAnything else, reply to this email.</pre>" +
+                    "<p>Expanding that shows two fields. <code>Name</code> is empty \u2014 type something. <code>Item</code> already shows <em>coffee grinder</em>, its default; press Enter to accept it or type over it. The email comes out with both values in place.</p>" +
+                    "<p>The pipe after the name changes the kind of field:</p>" +
+                    '<pre>{{fill:Client}}                       an empty field labelled "Client"\n{{fill:Client|Acme}}                 a default; Enter accepts it\n{{fill:Plan|select:Basic, Pro, Team}}    a dropdown; first option wins\n{{fill:Paid|checkbox}}               "x" when ticked, empty when not\n{{fill:Due|date}}                    a date picker</pre>' +
+                    '<p class="tip">The same blank used twice is asked once and filled everywhere \u2014 useful for a client name that opens and closes the email.</p>',
             },
             {
                 h: "Blanks that fill themselves",
                 html:
-                    "<p>Some tokens don\u2019t ask you anything:</p>" +
-                    '<pre>{{date:MMM D, YYYY}}     today, shaped by the tokens after the colon\n{{time:HH:mm}}           the clock right now\n{{clipboard}}            whatever you copied just before expanding\n{{cursor}}               where the caret lands after inserting\n{{uuid}}                 a fresh random id\n{{random:a,b,c}}         picks one of the options</pre>' +
-                    '<p>Date shapes: <code>YYYY YY MMMM MMM MM M DD D ddd dddd HH hh mm ss A a</code>. <code>{{cursor}}</code> is useful when the snippet ends with a list \u2014 the caret waits where you actually want to keep typing.</p>',
+                    "<p>Some tokens never ask \u2014 they read the clock, the clipboard, or the page:</p>" +
+                    "<pre>{{date:YYYY-MM-DD}}      today \u2014 2026-12-14 in that shape\n{{time:HH:mm}}           the clock, 24-hour \u2014 09:41\n{{clipboard}}            whatever you copied just before expanding\n{{cursor}}               where the caret lands after the block\n{{uuid}}                 a fresh random id every time\n{{random:small,medium,large}}   picks one option</pre>" +
+                    "<p>The part after the colon on <code>{{date:…}}</code> is a pattern. <code>YYYY</code> is the year, <code>MM</code> the month as two digits, <code>MMM</code> the short month (<em>Dec</em>), <code>D</code> the day of the month. Mix them: <code>{{date:MMM D}}</code> gives <em>Dec 14</em>, <code>{{date:dddd, MMM D}}</code> gives <em>Monday, Dec 14</em>.</p>" +
+                    '<p><code>{{cursor}}</code> matters when the snippet ends where you want to keep typing \u2014 put it at the end and the caret waits there instead of jumping past the block.</p>',
             },
             {
                 h: "Reuse another snippet",
                 html:
-                    "<p><code>{{snippet:;other}}</code> runs a different snippet right there, fills and all. Write your signature once, then include it at the bottom of longer emails.</p>" +
-                    '<p class="tip">Use the whole abbreviation exactly as it is \u2014 semicolon included. In the body editor, typing <code>{{snippet:</code> autocompletes abbreviations from your library.</p>',
+                    "<p><code>{{snippet:addr}}</code> runs the snippet whose abbreviation is <code>addr</code> right where the token sits \u2014 its own blanks join the same form, its tokens expand as usual.</p>" +
+                    "<p>Use it for anything you repeat: a signature at the bottom of longer emails, your bank details in invoices, a legal paragraph in contracts.</p>" +
+                    '<p class="tip">The reference has to read the abbreviation the way you typed it in the list \u2014 if the abbreviation is <code>;addr</code>, then <code>{{snippet:;addr}}</code> and <code>{{snippet:addr}}</code> both find it. One snippet including itself loops forever, so the engine stops that with an error.</p>',
             },
             {
                 h: "Math, and names for values",
                 html:
-                    "<p><code>{{= 2 + 3}}</code> prints <code>5</code>. Inside those braces you can add, subtract, multiply (<code>*</code>), divide, round, and compare (<code>&gt;</code>, <code>&lt;=</code>, <code>==</code>), and chain with <code>&amp;&amp;</code> (and) / <code>||</code> (or).</p>" +
-                    "<p>Fills come out as text, so hand them to <code>num()</code> before doing math. <code>{{set}}</code> gives a value a name you can reuse below:</p>" +
-                    "<pre>{{set subtotal = num(Hours) * num(Rate)}}\nSubtotal: {{= money(subtotal)}}</pre>" +
-                    '<p class="tip"><code>money()</code> formats with two decimals and thousand separators: 24000 becomes 24,000.00.</p>',
+                    "<p><code>{{= \u2026}}</code> is a calculator. Whatever you put inside prints its result:</p>" +
+                    "<pre>{{= 2 + 3}}              5\n{{= 12 * 4}}             48\n{{= money(2400)}}        2,400.00 \u2014 two decimals, thousand separators</pre>" +
+                    "<p>Fills arrive as text, and text plus number behaves unpredictably \u2014 so convert first. <code>num(Hours)</code> turns the text <em>10</em> into the number 10. <code>money()</code> takes any number and formats it like money.</p>" +
+                    "<p><code>{{set}}</code> computes something once and gives it a name. Below that line, use the name instead of retyping the formula:</p>" +
+                    "<pre>{{set hours = num(Hours)}}\n{{set rate = num(Rate)}}\n{{set total = hours * rate}}\nHours: {{fill:Hours|10}} at {{= money(rate)}}/hour\nTotal: {{= money(total)}}</pre>" +
+                    '<p class="tip">Order matters: a name exists from its <code>{{set}}</code> line downward. Referring to it above the line gives an empty result.</p>',
             },
             {
                 h: "If / else: a yes-or-no fork",
                 html:
-                    "<p>A condition is a question with a yes-or-no answer. When the snippet expands, Expand answers the question once and keeps only the matching block.</p>" +
-                    "<pre>{{if num(Hours) > 20}}\nPriority billing, net 7.\n{{else}}\nStandard billing, net 30.\n{{/if}}</pre>" +
-                    "<p>The blocks can span several lines \u2014 everything between <code>{{if}}</code> and <code>{{else}}</code> is the yes branch, everything after <code>{{else}}</code> is the no branch. Chain more questions with <code>{{elseif}}</code>:</p>" +
+                    "<p>Sometimes the right block depends on the numbers. A condition asks one yes-or-no question while the snippet expands, and keeps the block that matches the answer:</p>" +
+                    "<pre>{{if num(Hours) > 20}}\nPriority billing \u2014 net 7 days.\n{{else}}\nStandard billing \u2014 net 30 days.\n{{/if}}</pre>" +
+                    "<p>Fill <code>Hours</code> with 30 and the top block lands: <em>Priority billing \u2014 net 7 days.</em> Fill it with 5 and the bottom one does instead. Nothing else moves \u2014 the text around the fork stays as written.</p>" +
+                    "<p>The question is a normal expression: compare with <code>&gt;</code> <code>&lt;</code> <code>&gt;=</code> <code>&lt;=</code> <code>==</code> <code>!=</code>, and combine questions with <code>&amp;&amp;</code> (both true), <code>||</code> (either true), <code>!</code> (flip).</p>" +
+                    "<p>Branches can be as long as you like \u2014 whole paragraphs, lists, other tokens, fills. <code>{{elseif}}</code> chains more questions; the first yes wins and the rest are skipped:</p>" +
                     "<pre>{{if total > 5000}}\n10% discount\n{{elseif total > 1000}}\n5% discount\n{{else}}\nno discount\n{{/if}}</pre>" +
-                    '<p class="tip">A fill that only appears inside a question \u2014 like Rate above \u2014 still gets its own field in the form. The form is built from the whole body, not just the parts you can see.</p>',
+                    '<p class="tip">A blank that only appears inside a question \u2014 <code>Rate</code> in the quote snippet \u2014 still gets its own field in the form. The form is read from the whole body, not just the parts you can see.</p>',
+            },
+            {
+                h: "Formatted snippets",
+                html:
+                    "<p>The <code>Formatted</code> chip next to Body changes what the snippet <em>is</em>: the body stops being plain text and becomes HTML. Bold, lists and links survive into rich editors like Gmail or Notion; plain single-line inputs receive the same content with tags stripped out.</p>" +
+                    '<pre>&lt;p&gt;Hi {{fill:Name}},&lt;/p&gt;\n&lt;ul&gt;&lt;li&gt;One&lt;/li&gt;&lt;li&gt;Two&lt;/li&gt;&lt;/ul&gt;' +
+                    "</pre>" +
+                    '<p class="tip">The buttons above the editor \u2014 Bold, Bullets, Link \u2014 appear only when the chip is on, and they write the tags for you.</p>',
             },
             {
                 h: "Putting it together",
                 html:
-                    "<p>The seeds in the library use all of this. This is <code>;quote</code> \u2014 names for values, a fill, math, and a discount fork:</p>" +
-                    "<pre>{{set subtotal = num(Hours) * num(Rate)}}\nQuote \u2014 {{fill:Client}}\n\n{{fill:Hours|10}} hours at {{= money(rate)}}/hour\n{{if subtotal > 1500}}\nVolume discount (10%): -{{= money(subtotal * 0.1)}}\nTotal: {{= money(subtotal * 0.9)}}\n{{else}}\nTotal: {{= money(subtotal)}}\n{{/if}}\n\nValid for 30 days.</pre>" +
-                    '<p class="tip">Type <code>;quote</code> beside the editor to see it produce the real thing.</p>',
+                    "<p>The demo library uses all of it. This is <code>;quote</code> \u2014 names, a fill, math, and a discount fork:</p>" +
+                    "<pre>{{set hours = num(Hours)}}\n{{set rate = num(Rate)}}\n{{set subtotal = hours * rate}}\nQuote \u2014 {{fill:Client}}\n\n{{fill:Hours|10}} hours at {{= money(rate)}}/hour\n{{if subtotal > 1500}}\nVolume discount (10%): -{{= money(subtotal * 0.1)}}\nTotal: {{= money(subtotal * 0.9)}}\n{{else}}\nTotal: {{= money(subtotal)}}\n{{/if}}\n\nValid for 30 days.</pre>" +
+                    '<p class="tip">Type <code>;quote</code> in the Try-it panel under the editor and fill the three fields \u2014 the numbers and the branch work themselves out.</p>',
             },
         ];
     }

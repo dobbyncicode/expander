@@ -298,7 +298,7 @@
         if (!db) return null;
         const exact = db.snippets.find((s) => s.abbr === abbr);
         if (exact) return exact;
-        return db.snippets.find((s) => s.abbr.toLowerCase() === String(abbr).toLowerCase()) || null;
+        return matchAbbr(db.snippets, abbr);
     }
 
     function createSnippet(partial) {

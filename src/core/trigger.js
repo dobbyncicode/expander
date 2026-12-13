@@ -40,6 +40,19 @@
             .replace(/^[^a-z0-9]+/, "");
     }
 
+    /* --- [ i ] - {{snippet:…}} may drop the leading punctuation; the semicolon is a habit, not a rule - */
+    function matchAbbr(snippets, wanted) {
+        const raw = String(wanted || "").toLowerCase();
+        for (const snippet of snippets || []) {
+            if (snippet && snippet.abbr && snippet.abbr.toLowerCase() === raw) return snippet;
+        }
+        const bare = normalizeAbbr(raw);
+        for (const snippet of snippets || []) {
+            if (snippet && snippet.abbr && normalizeAbbr(snippet.abbr) === bare) return snippet;
+        }
+        return null;
+    }
+
     function stripTriggerPrefix(query) {
         return String(query || "").replace(/^[^a-z0-9]+/, "");
     }
@@ -362,6 +375,7 @@
         buildIndex: buildIndex,
         lookup: lookup,
         normalizeAbbr: normalizeAbbr,
+        matchAbbr: matchAbbr,
         suggest: suggest,
         triggerWindow: triggerWindow,
         wordBefore: wordBefore,
