@@ -34,6 +34,46 @@
         return String(fmt).replace(/YYYY|MMMM|MMM|DDDD|dddd|ddd|YY|MM|DD|HH|hh|mm|ss|M|D|H|h|A|a/g, (m) => token[m]);
     }
 
+    const NAMED_FMTS = { short: "MM/DD/YY", long: "MMMM D, YYYY", iso: "YYYY-MM-DD", time: "HH:mm" };
+
+    function resolveFmt(fmt, opts, fallback) {
+        const formats = (opts && opts.formats) || {};
+        const named = {
+            short: formats.short || NAMED_FMTS.short,
+            long: formats.long || NAMED_FMTS.long,
+            iso: NAMED_FMTS.iso,
+            time: formats.time || NAMED_FMTS.time,
+        };
+        const key = fmt == null ? "" : String(fmt).trim().toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(named, key)) return named[key];
+        if (key === "") return named[fallback] || NAMED_FMTS.iso;
+        return String(fmt);
+    }
+
+    /* --- [ i ] - wall-clock date in the configured timezone, as a plain local Date so fmtDate works unchanged - */
+    function zonedNow(opts) {
+        const base = opts && opts.now ? new Date(opts.now) : new Date();
+        const tz = opts && opts.tz ? String(opts.tz) : "";
+        if (!tz) return base;
+        try {
+            const parts = new Intl.DateTimeFormat("en-US", {
+                timeZone: tz,
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                hourCycle: "h23",
+            }).formatToParts(base);
+            const p = {};
+            for (const part of parts) p[part.type] = part.value;
+            return new Date(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour) % 24, Number(p.minute), Number(p.second));
+        } catch (err) {
+            return base;
+        }
+    }
+
     function exprError(msg, pos) {
         const err = new Error(msg);
         err.name = "ExprError";
