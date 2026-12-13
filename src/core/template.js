@@ -131,26 +131,40 @@
         const name = (bar < 0 ? spec : spec.slice(0, bar)).trim();
         if (!name) return null;
 
-        const rest = bar < 0 ? "" : spec.slice(bar + 1).trim();
+        let rest = bar < 0 ? "" : spec.slice(bar + 1).trim();
+
+        /* --- [ i ] - trailing |hidden asks + stores but prints nothing at this spot (pipe the value downstream) - */
+        let hidden = false;
+        if (rest.toLowerCase() === "hidden") {
+            hidden = true;
+            rest = "";
+        } else {
+            const segs = rest.split("|");
+            if (segs.length > 1 && segs[segs.length - 1].trim().toLowerCase() === "hidden") {
+                hidden = true;
+                rest = segs.slice(0, -1).join("|");
+            }
+        }
+
         const colon = rest.indexOf(":");
         const kind = (colon < 0 ? rest : rest.slice(0, colon)).trim().toLowerCase();
         const arg = colon < 0 ? "" : rest.slice(colon + 1);
 
         if (kind === "select") {
             const options = arg.split(",").map((o) => o.trim()).filter(Boolean);
-            return { name: name, type: "select", options: options, def: options[0] || "" };
+            return { name: name, type: "select", options: options, def: options[0] || "", hidden: hidden };
         }
         if (kind === "checkbox") {
-            return { name: name, type: "checkbox", options: [], def: "" };
+            return { name: name, type: "checkbox", options: [], def: "", hidden: hidden };
         }
         if (kind === "date") {
-            return { name: name, type: "date", options: [], def: "" };
+            return { name: name, type: "date", options: [], def: "", hidden: hidden };
         }
         if (kind === "text" || kind === "") {
             const def = kind === "text" ? arg : rest;
-            return { name: name, type: "text", options: [], def: def };
+            return { name: name, type: "text", options: [], def: def, hidden: hidden };
         }
-        return { name: name, type: "text", options: [], def: rest };
+        return { name: name, type: "text", options: [], def: rest, hidden: hidden };
     }
 
     function walk(nodes, fn) {
@@ -163,7 +177,7 @@
         }
     }
 
-    function fillDefs(ast) {
+    function fillDefs(ast, known) {
         const defs = [];
         const setVars = new Set();
         const exprs = [];
@@ -185,11 +199,13 @@
 
         /* --- [ i ] - fills referenced only inside expressions ({{set rate = num(Rate)}}) still need a form field - */
         const reserved = new Set(["true", "false", "null", "undefined"].concat(EX.expr.funcNames));
+        const knownNames =
+            known instanceof Set ? known : Array.isArray(known) ? new Set(known) : known && typeof known === "object" ? new Set(Object.keys(known)) : new Set();
         for (const src of exprs) {
             const clean = String(src).replace(/"(?:[^"\\]|\\.)*"/g, " ").replace(/'(?:[^'\\]|\\.)*'/g, " ");
             for (const ident of clean.match(/[A-Za-z_][A-Za-z0-9_]*/g) || []) {
-                if (setVars.has(ident) || reserved.has(ident)) continue;
-                if (!defs.some((d) => d.name === ident)) defs.push({ name: ident, type: "text", options: [], def: "" });
+                if (setVars.has(ident) || reserved.has(ident) || knownNames.has(ident)) continue;
+                if (!defs.some((d) => d.name === ident)) defs.push({ name: ident, type: "text", options: [], def: "", hidden: false });
             }
         }
         return defs;
@@ -200,7 +216,7 @@
         if (!t) tplError("empty tag", at);
 
         if (t[0] === "=") {
-            return EX.expr.formatValue(EX.expr.evaluate(t.slice(1), ctx.vars));
+            return EX.expr.formatValue(EX.expr.evaluate(t.slice(1), ctx.vars, ctx.env));
         }
 
         const colon = t.indexOf(":");
@@ -209,9 +225,9 @@
 
         switch (head) {
             case "date":
-                return EX.expr.fmtDate(new Date(), rest.trim() || "YYYY-MM-DD");
+                return EX.expr.fmtDate(EX.expr.zonedNow(ctx.env), EX.expr.resolveFmt(rest.trim(), ctx.env, "iso"));
             case "time":
-                return EX.expr.fmtDate(new Date(), rest.trim() || "HH:mm");
+                return EX.expr.fmtDate(EX.expr.zonedNow(ctx.env), EX.expr.resolveFmt(rest.trim(), ctx.env, "time"));
             case "clipboard":
                 if (ctx.clipboard != null) return String(ctx.clipboard);
                 return ctx.dryRun ? "[clipboard]" : "";
@@ -227,13 +243,14 @@
             case "fill": {
                 const def = parseFillTag(t);
                 if (!def) tplError("{{fill}} needs a name: {{fill:Name}}", at);
+                if (def.hidden) return "";
                 if (Object.prototype.hasOwnProperty.call(ctx.fills, def.name)) {
                     return String(ctx.fills[def.name]);
                 }
                 if (!ctx.dryRun) return "";
                 if (def.type === "select") return def.options[0] || "";
                 if (def.type === "checkbox") return "x";
-                if (def.type === "date") return EX.expr.fmtDate(new Date(), "YYYY-MM-DD");
+                if (def.type === "date") return EX.expr.fmtDate(EX.expr.zonedNow(ctx.env), "YYYY-MM-DD");
                 return def.def !== "" ? def.def : "[" + def.name + "]";
             }
             case "snippet":
@@ -265,14 +282,14 @@
             }
 
             if (node.type === "set") {
-                ctx.vars[node.name] = EX.expr.evaluate(node.expr, ctx.vars);
+                ctx.vars[node.name] = EX.expr.evaluate(node.expr, ctx.vars, ctx.env);
                 continue;
             }
 
             if (node.type === "if") {
                 let matched = false;
                 for (const branch of node.branches) {
-                    if (!EX.expr.truthy(EX.expr.evaluate(branch.cond, ctx.vars))) continue;
+                    if (!EX.expr.truthy(EX.expr.evaluate(branch.cond, ctx.vars, ctx.env))) continue;
                     out += renderNodes(branch.nodes, ctx);
                     matched = true;
                     break;
@@ -284,6 +301,31 @@
         return out;
     }
 
+    /* --- [ i ] - settings -> template env: user globals plus the date settings as reserved vars - */
+    function envFromSettings(settings) {
+        const s = settings || {};
+        const fmts = s.dateFormats || {};
+        const formats = {
+            short: String(fmts.short || "").trim() || "MM/DD/YY",
+            long: String(fmts.long || "").trim() || "MMMM D, YYYY",
+            time: String(fmts.time || "").trim() || "HH:mm",
+        };
+        let systemTz = "";
+        try {
+            systemTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        } catch (err) {
+            systemTz = "";
+        }
+        const tz = String(s.timezone || "").trim();
+        const globals = Object.assign({}, s.globals || {}, {
+            timezone: tz || systemTz,
+            dateShort: formats.short,
+            dateLong: formats.long,
+            timeFormat: formats.time,
+        });
+        return { globals: globals, tz: tz, formats: formats };
+    }
+
     function render(src, opts) {
         const options = opts || {};
         const fills = options.fills || {};
@@ -291,8 +333,10 @@
         try {
             const ast = compile(src, options.resolve);
             const ctx = {
-                vars: Object.assign({}, fills),
+                /* globals sit under fills: a fill answer or {{set}} with the same name wins */
+                vars: Object.assign({}, options.globals || {}, fills),
                 fills: fills,
+                env: { tz: options.tz || "", formats: options.formats || {}, now: options.now },
                 clipboard: options.clipboard,
                 dryRun: !!options.dryRun,
                 cursorMark: options.cursorMark,
@@ -307,6 +351,7 @@
         { tag: "fill", label: "{{fill:Name}}", detail: "ask for a value when expanding", text: "{{fill:Name}}", back: 0, keys: "fill ask value field input" },
         { tag: "fill", label: "{{fill:Name|default}}", detail: "text field with a default", text: "{{fill:Name|default}}", back: 0, keys: "fill default preset" },
         { tag: "fill", label: "{{fill:Name|select:A, B}}", detail: "dropdown menu, first option is default", text: "{{fill:Name|select:A, B}}", back: 0, keys: "fill select menu options dropdown" },
+        { tag: "fill", label: "{{fill:Name|select:A,B|hidden}}", detail: "ask and store, print nothing at this spot", text: "{{fill:Name|select:A,B|hidden}}", back: 0, keys: "fill hidden store pipe process private" },
         { tag: "fill", label: "{{fill:Name|checkbox}}", detail: "x when ticked, empty when not", text: "{{fill:Name|checkbox}}", back: 0, keys: "fill checkbox tick bool" },
         { tag: "fill", label: "{{fill:Name|date}}", detail: "date picker, ISO value", text: "{{fill:Name|date}}", back: 0, keys: "fill date picker" },
         { tag: "date", label: "{{date:MMMM D, YYYY}}", detail: "formatted date", text: "{{date:MMMM D, YYYY}}", back: 0, keys: "date today" },
@@ -367,9 +412,10 @@
     EX.template = {
         cursorMark: CURSOR,
         render: render,
-        fillDefs(src, resolve) {
-            return fillDefs(compile(src, resolve));
+        fillDefs(src, resolve, known) {
+            return fillDefs(compile(src, resolve), known);
         },
+        envFromSettings: envFromSettings,
         parseFillTag: parseFillTag,
         HELPERS: HELPERS,
         FN_HELPERS: FN_HELPERS,

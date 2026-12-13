@@ -29,6 +29,10 @@ full abbreviation and hit space.
 - **A small expression language of its own**: arithmetic, comparisons,
   string helpers, `{{set}}` variables, and `{{if}}` / `{{elseif}}` /
   `{{else}}` blocks — hand-written parser, no `eval`.
+- **Settings that travel into snippets:** a timezone, preferred short /
+  long / time formats, and your own global variables (`name`, `age`,
+  `email`, anything) usable in every snippet. Date tokens and
+  `today()`/`addDays()` honor the timezone and named formats.
 - **Plain or formatted bodies.** Mark a snippet Formatted to write HTML
   (`<strong>`, `<ul>`, `<a href>`); markup survives in rich editors and is
   stripped to plain text in plain fields.
@@ -98,6 +102,7 @@ the JSON export/import.
 | `{{fill:Name}}` | asks for a value when expanding |
 | `{{fill:Name\|default}}` | text field with a default |
 | `{{fill:Name\|select:A, B}}` | dropdown menu |
+| `{{fill:Name\|select:A, B\|hidden}}` | ask + store the answer, print nothing (pipe it into later logic) |
 | `{{fill:Name\|checkbox}}` | `x` when ticked, empty when not |
 | `{{fill:Name\|date}}` | date picker |
 | `{{date:MMMM D, YYYY}}` / `{{time:HH:mm}}` | formatted date and clock |

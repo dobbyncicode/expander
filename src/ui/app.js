@@ -406,8 +406,9 @@
 
         function paintPreview() {
             let fills = {};
+            const env = EX.template.envFromSettings(EX.store.settings());
             try {
-                const defs = EX.template.fillDefs(editor.value, resolveBody);
+                const defs = EX.template.fillDefs(editor.value, resolveBody, env.globals);
                 for (const def of defs) {
                     if (def.type === "checkbox") fills[def.name] = "x";
                     else if (def.type === "date") fills[def.name] = new Date().toISOString().slice(0, 10);
@@ -419,7 +420,7 @@
                 return;
             }
 
-            const result = EX.template.render(editor.value, { fills: fills, dryRun: true, cursorMark: "\u25ae", resolve: resolveBody });
+            const result = EX.template.render(editor.value, Object.assign({}, env, { fills: fills, dryRun: true, cursorMark: "\u25ae", resolve: resolveBody }));
             previewText.classList.toggle("preview-error", !result.ok);
 
             if (!result.ok) {
@@ -880,9 +881,10 @@
     }
 
     async function expandInto(field, before, snippet, delimiter) {
+        const env = EX.template.envFromSettings(EX.store.settings());
         let defs = [];
         try {
-            defs = EX.template.fillDefs(snippet.body, resolveBody);
+            defs = EX.template.fillDefs(snippet.body, resolveBody, env.globals);
         } catch (err) {
             flash("Template error: " + err.message);
             return false;
@@ -898,7 +900,7 @@
         }
 
         const clipboard = await readClipboard(snippet.body);
-        const result = EX.template.render(snippet.body, { fills: fills, clipboard: clipboard, resolve: resolveBody });
+        const result = EX.template.render(snippet.body, Object.assign({}, env, { fills: fills, clipboard: clipboard, resolve: resolveBody }));
         if (!result.ok) {
             flash("Template error: " + result.error);
             return false;
@@ -1048,6 +1050,79 @@
         suggestBox.checked = EX.store.settings().suggest !== false;
         suggestBox.addEventListener("change", () => EX.store.setSetting("suggest", suggestBox.checked));
 
+        const settingsNow = () => EX.store.settings();
+
+        let systemTz = "";
+        try {
+            systemTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+        } catch (err) {
+            systemTz = "";
+        }
+
+        const tzInput = el("input", { type: "text", spellcheck: "false", placeholder: systemTz ? "System default (" + systemTz + ")" : "System default" });
+        tzInput.value = settingsNow().timezone || "";
+        tzInput.addEventListener("change", () => {
+            const v = tzInput.value.trim();
+            if (v) {
+                try {
+                    new Intl.DateTimeFormat("en-US", { timeZone: v });
+                } catch (err) {
+                    tzInput.value = settingsNow().timezone || "";
+                    flash("Unknown timezone: " + v);
+                    return;
+                }
+            }
+            EX.store.setSetting("timezone", v);
+        });
+
+        function fmtInput(key, placeholder) {
+            const input = el("input", { type: "text", spellcheck: "false", placeholder: placeholder });
+            input.value = (settingsNow().dateFormats || {})[key] || "";
+            input.addEventListener("input", () => {
+                const fmts = Object.assign({}, settingsNow().dateFormats);
+                fmts[key] = input.value.trim();
+                EX.store.setSetting("dateFormats", fmts);
+            });
+            return input;
+        }
+
+        const varsBox = el("div", { class: "settings-vars" });
+
+        function saveGlobals() {
+            const globals = {};
+            for (const row of varsBox.querySelectorAll(".settings-var-row")) {
+                const name = row.querySelector(".settings-var-name").value.trim();
+                const value = row.querySelector(".settings-var-value").value;
+                if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
+                if (name === "true" || name === "false" || name === "null" || name === "undefined") continue;
+                globals[name] = value;
+            }
+            EX.store.setSetting("globals", globals);
+        }
+
+        function varRow(name, value) {
+            const nameIn = el("input", { class: "settings-var-name", type: "text", spellcheck: "false", placeholder: "name", value: name || "" });
+            const valIn = el("input", { class: "settings-var-value", type: "text", spellcheck: "false", placeholder: "value", value: value == null ? "" : String(value) });
+            nameIn.addEventListener("input", saveGlobals);
+            valIn.addEventListener("input", saveGlobals);
+            const row = el("div", { class: "settings-var-row" }, nameIn, valIn);
+            const remove = button("×", () => {
+                row.remove();
+                saveGlobals();
+            }, "icon-btn settings-var-remove");
+            remove.title = "Remove variable";
+            row.append(remove);
+            return row;
+        }
+
+        for (const [gName, gValue] of Object.entries(settingsNow().globals || {})) varsBox.append(varRow(gName, gValue));
+
+        const addVarBtn = button("+ Add variable", () => {
+            varsBox.append(varRow("", ""));
+            const last = varsBox.querySelector(".settings-var-row:last-child .settings-var-name");
+            if (last) last.focus();
+        });
+
         const file = el("input", { type: "file", accept: "application/json,.json", hidden: true });
         file.addEventListener("change", async () => {
             const picked = file.files && file.files[0];
@@ -1087,6 +1162,16 @@
             sectionLabel("Expansion \u00b7 extension"),
             el("label", { class: "field check settings-check" }, el("span", { text: "Suggest snippets while typing" }), suggestBox),
             el("label", { class: "field" }, el("span", { text: "Never expand on these sites" }), hosts),
+            sectionLabel("Dates"),
+            el("label", { class: "field" }, el("span", { text: "Timezone (blank = system)" }), tzInput),
+            el("label", { class: "field" }, el("span", { text: "Short date format" }), fmtInput("short", "MM/DD/YY")),
+            el("label", { class: "field" }, el("span", { text: "Long date format" }), fmtInput("long", "MMMM D, YYYY")),
+            el("label", { class: "field" }, el("span", { text: "Time format" }), fmtInput("time", "HH:mm")),
+            el("p", { class: "help-note", text: "Used by {{date:short}}, {{date:long}}, {{time}} and today(\"short\") in expressions. Format letters: YYYY YY MMMM MMM MM M DD D dddd ddd HH hh mm ss A a." }),
+            sectionLabel("Global variables"),
+            varsBox,
+            el("div", { class: "row-actions" }, addVarBtn),
+            el("p", { class: "help-note", text: "Any snippet can use these: {{= name}}, {{if num(age) >= 18}}. Values are text; a fill-in or {{set}} with the same name wins for that run. timezone, dateShort, dateLong and timeFormat are reserved for the date settings." }),
             sectionLabel("Library"),
             el("div", { class: "row-actions" }, exportBtn, importBtn, file)
         );
@@ -1103,6 +1188,7 @@
             ["{{fill:Client}}", "Ask for a value. Blank answer renders empty."],
             ["{{fill:Client|Acme}}", "Text field with a default."],
             ["{{fill:Plan|select:Basic, Pro}}", "Menu; the first option is the default."],
+            ["{{fill:Plan|select:Basic, Pro|hidden}}", "Ask and store, but print nothing at that spot. Use the answer later with {{= Plan}}, {{set}} or {{if}} — like piping it on instead of printing it."],
             ["{{fill:Rush|checkbox}}", "x when ticked, empty when not."],
             ["{{fill:Due|date}}", "Date picker, ISO value."],
             ["{{date:MMMM D, YYYY}}", "Date tokens: YYYY YY MMMM MMM MM M DD D ddd dddd HH hh mm ss A a."],
@@ -1253,6 +1339,7 @@
                         "<strong>Expression-only names get a field:</strong> <code>{{set r = num(Rate)}}</code> creates a <code>Rate</code> text field even though Rate never prints. Explicit <code>{{fill:Rate|120}}</code> anywhere upgrades it to a defaulted field.",
                         "<strong>Spaces in names</strong> (<code>{{fill:Next step}}</code>) work as labels only. A name used in expressions must be one word — see Variables.",
                         "<strong>Blank is allowed:</strong> prints empty; fed to <code>num()</code> it becomes 0.",
+                        "<strong>Hidden answers (pipe, don’t print):</strong> end any fill spec with <code>|hidden</code> — <code>{{fill:Plan|select:Basic, Pro|hidden}}</code> asks on the form and stores the answer, but prints nothing where the tag sits. Use it later with <code>{{= Plan}}</code>, <code>{{set}}</code> or <code>{{if}}</code>. Works on text (<code>{{fill:Code|42|hidden}}</code>), checkbox and date fills too; a plain <code>{{fill:Plan}}</code> later in the body still prints the stored answer where you put it.",
                     ]) +
                     pair(
                         "Body",
@@ -1268,6 +1355,7 @@
                 html:
                     table(["Token", "Prints"], [
                         [code("{{date:YYYY-MM-DD}}"), "Today, in your shape"],
+                        [code("{{date:short}} {{date:long}}"), "Your Short / Long formats from Settings (bare {{date}} stays ISO YYYY-MM-DD)"],
                         [code("{{time:HH:mm}}"), "Current time"],
                         [code("{{clipboard}}"), "Clipboard contents right now"],
                         [code("{{cursor}}"), "Nothing — caret lands here after inserting"],
@@ -1395,6 +1483,36 @@
                         "<strong>Printing:</strong> text as-is · number as-is · boolean <code>true/false</code> · <code>null</code> prints empty.",
                         "<strong>Not available:</strong> ternary <code>?:</code>, <code>Math.</code>-style names, loops, your own functions. Use <code>{{if}}</code> for choices.",
                     ]),
+            },
+            {
+                id: "settings",
+                g: "Values",
+                h: "Settings: timezone, formats, globals",
+                html:
+                    table(["In Settings", "Used by"], [
+                        ["Timezone (blank = system)", code("{{date:…}}") + ", " + code("{{time}}") + ", " + code('today("…")') + ", " + code("addDays(…)")],
+                        ["Short / Long / Time format", code("{{date:short}}") + ", " + code("{{date:long}}") + ", bare " + code("{{time}}") + ", " + code('today("short")')],
+                        ["Global variables (name = value)", "Every snippet: " + code("{{= name}}") + ", " + code("{{if num(age) >= 18}}")],
+                    ]) +
+                    bullets([
+                        "<strong>Globals are text</strong> — wrap in " + code("num(age)") + " for math. Names must be one word (letters/digits/underscore, no leading digit), same rule as " + code("{{set}}") + " names.",
+                        "<strong>Who wins:</strong> globals first, then fill answers, then " + code("{{set}}") + " from its line on. A name that only exists as a global gets no field on the form.",
+                        "<strong>Reserved names</strong> hold the date settings: " + code("timezone") + ", " + code("dateShort") + ", " + code("dateLong") + ", " + code("timeFormat") + ". " + code("today(dateShort)") + " prints today in your short format.",
+                        "<strong>Named formats</strong> work in expressions and tokens the same way. Bare " + code("{{date}}") + " stays ISO (" + code("YYYY-MM-DD") + ") so old snippets don’t move.",
+                        "<strong>Timezone</strong> is an IANA name like " + code("Asia/Manila") + " or " + code("America/New_York") + ". Blank follows the device clock.",
+                    ]) +
+                    pair(
+                        "Yesterday before noon, today after — AM/PM date",
+                        '{{if today("A") == "AM"}}{{= addDays(-1, "short")}}{{else}}{{= today("short")}}{{/if}}',
+                        "AM run → / PM run →",
+                        "12/13/26 (yesterday)\n12/14/26 (today)"
+                    ) +
+                    pair(
+                        "Hidden answer driving the rest (pipe, don’t print)",
+                        '{{fill:Kind|select:Client, Vendor|hidden}}{{if Kind == "Vendor"}}Routing to the vendor desk.{{else}}Routing to the client desk.{{/if}}',
+                        "Vendor picked →",
+                        "Routing to the vendor desk."
+                    ),
             },
             {
                 id: "functions",

@@ -1125,6 +1125,46 @@ button {
     accent-color: var(--accent);
 }
 
+.settings-vars {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.settings-var-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.settings-var-row input {
+    padding: 5px 7px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--ink);
+}
+
+.settings-var-row input:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+
+.settings-var-name {
+    width: 130px;
+    flex: none;
+}
+
+.settings-var-value {
+    flex: 1;
+    min-width: 0;
+}
+
+.settings-var-remove {
+    flex: none;
+}
+
 .field-error {
     color: var(--danger);
     font-size: 11px;

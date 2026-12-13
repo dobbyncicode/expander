@@ -10,7 +10,7 @@
     let snippets = [];
     let folders = [];
     let index = EX.trigger.buildIndex([]);
-    let settings = { excludedHosts: "", suggest: true, theme: "system" };
+    let settings = { excludedHosts: "", suggest: true, theme: "system", timezone: "", globals: {} };
     let formOpen = false;
     let panel = null;
     let suppressOnce = false;
@@ -26,7 +26,7 @@
         if (!db || !Array.isArray(db.snippets)) return;
         snippets = db.snippets.filter((s) => s && s.abbr && s.body);
         folders = Array.isArray(db.folders) ? db.folders : [];
-        settings = Object.assign({ excludedHosts: "", suggest: true, theme: "system" }, db.settings || {});
+        settings = Object.assign({ excludedHosts: "", suggest: true, theme: "system", timezone: "", globals: {} }, db.settings || {});
         index = EX.trigger.buildIndex(snippets);
     }
 
@@ -501,10 +501,14 @@
         if (panel && panel.state) hideSuggest();
     }, true);
 
+    function templateEnv() {
+        return EX.template.envFromSettings(settings);
+    }
+
     async function start(target, before, snippet, delimiter, anchor) {
         let defs = [];
         try {
-            defs = EX.template.fillDefs(snippet.body, resolveBody);
+            defs = EX.template.fillDefs(snippet.body, resolveBody, templateEnv().globals);
         } catch (err) {
             console.warn("[Expand] " + err.message);
             return;
@@ -544,7 +548,7 @@
             }
         }
 
-        const result = EX.template.render(snippet.body, { fills: fills, clipboard: clipboard, resolve: resolveBody });
+        const result = EX.template.render(snippet.body, Object.assign({}, templateEnv(), { fills: fills, clipboard: clipboard, resolve: resolveBody }));
         if (!result.ok) {
             console.warn("[Expand] " + result.error);
             return;

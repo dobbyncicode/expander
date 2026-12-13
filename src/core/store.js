@@ -15,6 +15,29 @@
         return (prefix || "id") + "_" + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
     }
 
+    const DEFAULT_DATE_FORMATS = { short: "MM/DD/YY", long: "MMMM D, YYYY", time: "HH:mm" };
+
+    function normalizeSettings(input) {
+        const s = Object.assign({ theme: "system", excludedHosts: "", timezone: "", globals: {} }, input || {});
+        const fmts = (input && input.dateFormats) || {};
+        s.dateFormats = {
+            short: String(fmts.short || "").trim() || DEFAULT_DATE_FORMATS.short,
+            long: String(fmts.long || "").trim() || DEFAULT_DATE_FORMATS.long,
+            time: String(fmts.time || "").trim() || DEFAULT_DATE_FORMATS.time,
+        };
+        s.timezone = String(s.timezone || "").trim();
+        const globals = {};
+        if (s.globals && typeof s.globals === "object" && !Array.isArray(s.globals)) {
+            for (const key of Object.keys(s.globals)) {
+                if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+                if (key === "true" || key === "false" || key === "null" || key === "undefined") continue;
+                globals[key] = String(s.globals[key]);
+            }
+        }
+        s.globals = globals;
+        return s;
+    }
+
     function seed() {
         const work = "f_work";
         const personal = "f_personal";
@@ -179,7 +202,7 @@
                 { id: work, name: "Work", createdAt: now },
                 { id: personal, name: "Personal", createdAt: now },
             ],
-            settings: { theme: "system", excludedHosts: "" },
+            settings: normalizeSettings({ theme: "system", excludedHosts: "" }),
         };
     }
 
@@ -254,7 +277,7 @@
         }
 
         db.folders = Array.isArray(db.folders) ? db.folders : [];
-        db.settings = Object.assign({ theme: "system", excludedHosts: "" }, db.settings || {});
+        db.settings = normalizeSettings(db.settings);
         lastRaw = JSON.stringify(db);
 
         if (backend && root.chrome.storage.onChanged) {
@@ -408,7 +431,7 @@
         const parsed = JSON.parse(text);
         if (!parsed || !Array.isArray(parsed.snippets)) throw new Error("That file has no snippets array");
         parsed.folders = Array.isArray(parsed.folders) ? parsed.folders : [];
-        parsed.settings = Object.assign({ theme: "system", excludedHosts: "" }, parsed.settings || {});
+        parsed.settings = normalizeSettings(parsed.settings);
         db = parsed;
         persistNow().catch((err) => console.error(err));
         emit("snippets");

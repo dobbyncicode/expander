@@ -76,6 +76,19 @@ const dateShape = EX.expr.evaluate('addDays(7, "YYYY-MM-DD")');
 check("addDays shape", /^\d{4}-\d{2}-\d{2}$/.test(dateShape), true);
 check("date tokens", EX.expr.fmtDate(new Date(2026, 0, 5), "ddd, MMM D YYYY"), "Mon, Jan 5 2026");
 
+/* timezone + named formats: fixed now = Dec 15, 00:30 in Asia/Manila */
+const tzOpts = { tz: "Asia/Manila", now: Date.UTC(2026, 11, 14, 16, 30) };
+check("today uses timezone", EX.expr.evaluate('today("YYYY-MM-DD")', {}, tzOpts), "2026-12-15");
+check("today AM in timezone", EX.expr.evaluate('today("A")', {}, tzOpts), "AM");
+check("addDays yesterday named short", EX.expr.evaluate('addDays(-1, "short")', {}, tzOpts), "12/14/26");
+check("addDays tomorrow named long", EX.expr.evaluate('addDays(1, "long")', {}, tzOpts), "December 16, 2026");
+check("named format override", EX.expr.evaluate('today("short")', {}, { tz: "Asia/Manila", now: Date.UTC(2026, 11, 14, 16, 30), formats: { short: "DD.MM.YY" } }), "15.12.26");
+check("min ignores env", EX.expr.evaluate("min(3, 1, 2)", {}, tzOpts), 1);
+check("am/pm date snippet AM branch", EX.template.render('{{if today("A") == "AM"}}{{= addDays(-1, "short")}}{{else}}{{= today("short")}}{{/if}}', tzOpts).text, "12/14/26");
+check("am/pm date snippet PM branch", EX.template.render('{{if today("A") == "AM"}}{{= addDays(-1, "short")}}{{else}}{{= today("short")}}{{/if}}', { tz: "Asia/Manila", now: Date.UTC(2026, 11, 14, 4, 0) }).text, "12/14/26");
+check("date token named + tz", EX.template.render("{{date:short}}", tzOpts).text, "12/15/26");
+check("time token preferred format", EX.template.render("{{time}}", { tz: "Asia/Manila", now: Date.UTC(2026, 11, 14, 16, 30), formats: { time: "hh:mm A" } }).text, "12:30 AM");
+
 throws("unknown variable", () => EX.expr.evaluate("nope + 1"), 'unknown variable "nope"');
 throws("unknown function", () => EX.expr.evaluate("nope(1)"), "unknown function");
 throws("unterminated string", () => EX.expr.evaluate('"abc'), "unterminated string");
@@ -103,7 +116,7 @@ check("set in taken branch persists", EX.template.render("{{if true}}{{set q = 5
 check("set in dropped branch is unknown after", EX.template.render("{{if false}}{{set q = 5}}{{/if}}{{= q}}", {}).ok, false);
 check("boolean variable", EX.template.render("{{set r = 3 > 2}}{{if r}}yes{{/if}}", {}).text, "yes");
 checkDeep("fillDefs self-assign trap", EX.template.fillDefs("{{set Hours = num(Hours)}}{{= Hours}}"), []);
-checkDeep("fillDefs alias pattern makes the field", EX.template.fillDefs("{{set hours = num(Hours)}}{{= hours}}"), [{ name: "Hours", type: "text", options: [], def: "" }]);
+checkDeep("fillDefs alias pattern makes the field", EX.template.fillDefs("{{set hours = num(Hours)}}{{= hours}}"), [{ name: "Hours", type: "text", options: [], def: "", hidden: false }]);
 check("date token", /^\d{4}-\d{2}-\d{2}$/.test(EX.template.render("{{date}}", {}).text), true);
 check("random token", ["a", "b"].includes(EX.template.render("{{random:a,b}}", {}).text), true);
 check("uuid shape", /^[0-9a-f-]{36}$/.test(EX.template.render("{{uuid}}", {}).text), true);
@@ -116,6 +129,19 @@ check("fill select dry run", EX.template.render("{{fill:Plan|select:Basic,Pro}}"
 check("fill checkbox dry run", EX.template.render("{{fill:Rush|checkbox}}", { dryRun: true }).text, "x");
 check("fill answer", EX.template.render("{{fill:Client}}", { fills: { Client: "Contoso" } }).text, "Contoso");
 check("fills become variables", EX.template.render("{{= upper(Client)}}", { fills: { Client: "acme" } }).text, "ACME");
+check("globals become variables", EX.template.render("{{= name}} is {{= age}}", { globals: { name: "Dana", age: "42" } }).text, "Dana is 42");
+check("global in condition", EX.template.render('{{if num(age) >= 18}}adult{{else}}minor{{/if}}', { globals: { age: "42" } }).text, "adult");
+check("fill beats global", EX.template.render("{{= name}}", { globals: { name: "Global" }, fills: { name: "Fill" } }).text, "Fill");
+check("hidden fill prints nothing", EX.template.render("x{{fill:Kind|select:Client,Vendor|hidden}}y", { fills: { Kind: "Vendor" } }).text, "xy");
+check("hidden fill feeds later logic", EX.template.render('{{fill:Kind|select:Client,Vendor|hidden}}{{if Kind == "Vendor"}}vendor path{{else}}client path{{/if}}', { fills: { Kind: "Vendor" } }).text, "vendor path");
+check("hidden fill dry run prints nothing", EX.template.render("x{{fill:Kind|select:Client,Vendor|hidden}}y", { dryRun: true }).text, "xy");
+const settingsEnv = EX.template.envFromSettings({ timezone: "Asia/Manila", dateFormats: { short: "DD/MM/YY" }, globals: { name: "Dana" } });
+check("env tz", settingsEnv.tz, "Asia/Manila");
+check("env timezone var", settingsEnv.globals.timezone, "Asia/Manila");
+check("env dateShort var", settingsEnv.globals.dateShort, "DD/MM/YY");
+check("env dateLong default var", settingsEnv.globals.dateLong, "MMMM D, YYYY");
+check("env keeps user global", settingsEnv.globals.name, "Dana");
+check("env time format default", settingsEnv.formats.time, "HH:mm");
 check("empty fill", EX.template.render("[{{fill:Rush|checkbox}}]", { fills: { Rush: "" } }).text, "[]");
 check("snippet include", EX.template.render("{{snippet:;sig}}!", { resolve }).text, "Alex!");
 check("nested include", EX.template.render("{{snippet:;nested}}", { resolve }).text, "Hi Alex");
@@ -177,16 +203,19 @@ checkDeep(
     "fill defs",
     defs,
     [
-        { name: "Client", type: "text", options: [], def: "Acme" },
-        { name: "Plan", type: "select", options: ["A", "B"], def: "A" },
-        { name: "Done", type: "checkbox", options: [], def: "" },
-        { name: "Due", type: "date", options: [], def: "" },
+        { name: "Client", type: "text", options: [], def: "Acme", hidden: false },
+        { name: "Plan", type: "select", options: ["A", "B"], def: "A", hidden: false },
+        { name: "Done", type: "checkbox", options: [], def: "", hidden: false },
+        { name: "Due", type: "date", options: [], def: "", hidden: false },
     ]
 );
+checkDeep("hidden select def", EX.template.fillDefs("{{fill:Kind|select:Client, Vendor|hidden}}"), [{ name: "Kind", type: "select", options: ["Client", "Vendor"], def: "Client", hidden: true }]);
+checkDeep("hidden text default def", EX.template.fillDefs("{{fill:Code|42|hidden}}"), [{ name: "Code", type: "text", options: [], def: "42", hidden: true }]);
+checkDeep("fillDefs skips globals", EX.template.fillDefs("{{= name}} {{= other}}", null, { name: "Dana" }), [{ name: "other", type: "text", options: [], def: "", hidden: false }]);
 checkDeep(
     "fill defs unique",
     EX.template.fillDefs("{{fill:A}} {{fill:A}}"),
-    [{ name: "A", type: "text", options: [], def: "" }]
+    [{ name: "A", type: "text", options: [], def: "", hidden: false }]
 );
 
 /* ---------- triggers ---------- */
@@ -239,10 +268,10 @@ checkDeep("helper fn match", EX.template.matchHelpers("mo", EX.template.FN_HELPE
 checkDeep("helper token match", EX.template.matchHelpers("date", EX.template.HELPERS).map((h) => h.tag), ["fill", "date"]);
 check("helper browse all", EX.template.matchHelpers("", EX.template.FN_HELPERS).length, 22);
 check("helper rank order", EX.template.matchHelpers("round", EX.template.FN_HELPERS)[0].tag, "round");
-checkDeep("fill defs scan set expressions", EX.template.fillDefs("{{set t = num(Hours) * 2}}Total {{= t}}"), [{ name: "Hours", type: "text", options: [], def: "" }]);
-checkDeep("fill defs keep explicit defaults", EX.template.fillDefs("{{set t = num(Rate)}}{{fill:Rate|20}}{{= t}}"), [{ name: "Rate", type: "text", options: [], def: "20" }]);
+checkDeep("fill defs scan set expressions", EX.template.fillDefs("{{set t = num(Hours) * 2}}Total {{= t}}"), [{ name: "Hours", type: "text", options: [], def: "", hidden: false }]);
+checkDeep("fill defs keep explicit defaults", EX.template.fillDefs("{{set t = num(Rate)}}{{fill:Rate|20}}{{= t}}"), [{ name: "Rate", type: "text", options: [], def: "20", hidden: false }]);
 check("fill defs skip strings and funcs", EX.template.fillDefs('{{set s = replace("a b", "a", "x")}}{{= s}}').length, 0);
-checkDeep("fill defs scan if conds", EX.template.fillDefs("{{if Amount > 5}}big{{/if}}"), [{ name: "Amount", type: "text", options: [], def: "" }]);
+checkDeep("fill defs scan if conds", EX.template.fillDefs("{{if Amount > 5}}big{{/if}}"), [{ name: "Amount", type: "text", options: [], def: "", hidden: false }]);
 
 check("host block exact", EX.trigger.hostBlocked("github.com", "github.com"), true);
 check("host block suffix", EX.trigger.hostBlocked("gist.github.com", "github.com"), true);

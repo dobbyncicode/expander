@@ -111,11 +111,11 @@
         replace: (a, b, c) => String(a).split(String(b)).join(String(c)),
         repeat: (a, n) => String(a).repeat(Math.max(0, Math.floor(Number(n)))),
         pad2: (v) => pad(Number(v)),
-        today: (fmt) => fmtDate(new Date(), fmt == null ? "YYYY-MM-DD" : String(fmt)),
-        addDays: (n, fmt) => {
-            const d = new Date();
+        today: (fmt, env) => fmtDate(zonedNow(env), resolveFmt(fmt, env, "iso")),
+        addDays: (n, fmt, env) => {
+            const d = zonedNow(env);
             d.setDate(d.getDate() + Number(n));
-            return fmtDate(d, fmt == null ? "YYYY-MM-DD" : String(fmt));
+            return fmtDate(d, resolveFmt(fmt, env, "iso"));
         },
     };
 
@@ -287,7 +287,7 @@
         return String(a) === String(b);
     }
 
-    function evaluateNode(node, vars) {
+    function evaluateNode(node, vars, env) {
         switch (node.type) {
             case "num":
             case "str":
@@ -298,32 +298,36 @@
                 if (!(node.name in vars)) exprError('unknown variable "' + node.name + '"', node.pos);
                 return vars[node.name];
             case "unary": {
-                const v = evaluateNode(node.arg, vars);
+                const v = evaluateNode(node.arg, vars, env);
                 return node.op === "!" ? !truthy(v) : -Number(v);
             }
             case "call": {
                 const fn = FUNCS[node.name];
                 if (!fn) exprError('unknown function "' + node.name + '()"', node.pos);
-                return fn.apply(null, node.args.map((a) => evaluateNode(a, vars)));
+                const args = node.args.map((a) => evaluateNode(a, vars, env));
+                /* today/addDays read the timezone + formats from env; nothing else may see it */
+                if (node.name === "today") return FUNCS.today(args[0], env);
+                if (node.name === "addDays") return FUNCS.addDays(args[0], args[1], env);
+                return fn.apply(null, args);
             }
             case "bin":
-                return evaluateBinary(node, vars);
+                return evaluateBinary(node, vars, env);
         }
         exprError("bad expression node", 0);
     }
 
-    function evaluateBinary(node, vars) {
+    function evaluateBinary(node, vars, env) {
         if (node.op === "&&") {
-            if (!truthy(evaluateNode(node.left, vars))) return false;
-            return truthy(evaluateNode(node.right, vars));
+            if (!truthy(evaluateNode(node.left, vars, env))) return false;
+            return truthy(evaluateNode(node.right, vars, env));
         }
         if (node.op === "||") {
-            if (truthy(evaluateNode(node.left, vars))) return true;
-            return truthy(evaluateNode(node.right, vars));
+            if (truthy(evaluateNode(node.left, vars, env))) return true;
+            return truthy(evaluateNode(node.right, vars, env));
         }
 
-        const a = evaluateNode(node.left, vars);
-        const b = evaluateNode(node.right, vars);
+        const a = evaluateNode(node.left, vars, env);
+        const b = evaluateNode(node.right, vars, env);
 
         switch (node.op) {
             case "+":
@@ -362,13 +366,16 @@
     }
 
     EX.expr = {
-        evaluate(src, vars) {
-            return evaluateNode(parse(src), vars || {});
+        evaluate(src, vars, opts) {
+            return evaluateNode(parse(src), vars || {}, opts || {});
         },
         parse: parse,
         truthy: truthy,
         formatValue: formatValue,
         fmtDate: fmtDate,
+        resolveFmt: resolveFmt,
+        zonedNow: zonedNow,
+        namedFormats: NAMED_FMTS,
         funcNames: Object.keys(FUNCS),
     };
 })(typeof globalThis !== "undefined" ? globalThis : this);
