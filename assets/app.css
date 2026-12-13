@@ -446,6 +446,14 @@ button {
     white-space: nowrap;
 }
 
+.icon-btn {
+    width: 29px;
+    padding: 4px 0;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.4;
+}
+
 .btn:hover {
     border-color: var(--line-strong);
     background: var(--panel-2);
@@ -508,10 +516,30 @@ button {
     align-items: center;
     gap: 5px;
     margin: 0;
+    padding: 1px 7px 2px;
+    border: 1px solid var(--line);
+    border-radius: 3px;
+    background: var(--panel);
+    cursor: pointer;
+    color: var(--muted);
+    font-size: 11px;
+    letter-spacing: 0;
+    text-transform: none;
+    transition: border-color 0.1s;
+}
+
+.section-label .field.check:hover {
+    border-color: var(--line-strong);
+}
+
+.section-label .field.check:has(input:checked) {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--panel);
 }
 
 .section-label .field.check > span {
-    color: var(--muted);
+    color: inherit;
     font-size: 11px;
     letter-spacing: 0;
     text-transform: none;
@@ -728,15 +756,19 @@ button {
 }
 
 .props {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-    gap: 14px;
-}
-
-.props-left {
     display: flex;
     flex-direction: column;
     gap: 10px;
+}
+
+.props-row {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 0.85fr;
+    gap: 10px;
+}
+
+.props-desc textarea {
+    min-height: 96px;
 }
 
 .field {

@@ -67,7 +67,10 @@
         const pref = EX.store.settings().theme || "system";
         const dark = pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
         document.documentElement.dataset.theme = dark ? "dark" : "light";
-        $("#toggle-theme").textContent = dark ? "Light" : "Dark";
+        const button = $("#toggle-theme");
+        button.textContent = dark ? "\u2600" : "\u263e";
+        button.title = dark ? "Switch to light" : "Switch to dark";
+        button.setAttribute("aria-label", button.title);
     }
 
     /* ---------- sidebar ---------- */
@@ -516,12 +519,12 @@
             { class: "props" },
             el(
                 "div",
-                { class: "props-left" },
+                { class: "props-row" },
                 el("label", { class: "field" }, el("span", { text: "Abbreviation" }), abbrInput, abbrNote),
                 el("label", { class: "field" }, el("span", { text: "Folder" }), folderSelect),
                 el("label", { class: "field" }, el("span", { text: "Case" }), caseSelect)
             ),
-            el("label", { class: "field" }, el("span", { text: "Description" }), descInput)
+            el("label", { class: "field props-desc" }, el("span", { text: "Description" }), descInput)
         );
 
         root.append(
@@ -1151,7 +1154,7 @@
         const count = EX.store.snippets().length;
         const folders = EX.store.folders().length;
         $("#status-left").textContent = count + (count === 1 ? " snippet" : " snippets") + " \u00b7 " + folders + (folders === 1 ? " folder" : " folders");
-        if (!flashTimer) $("#status-right").textContent = "Autosave on";
+        if (!flashTimer) $("#status-right").textContent = "";
     }
 
     function flash(message) {
@@ -1162,7 +1165,7 @@
         flashTimer = setTimeout(() => {
             flashTimer = null;
             node.classList.remove("flash");
-            node.textContent = "Autosave on";
+            node.textContent = "";
         }, 1600);
     }
 
