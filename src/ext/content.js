@@ -9,8 +9,10 @@
 
     let snippets = [];
     let index = EX.trigger.buildIndex([]);
-    let settings = { excludedHosts: "" };
+    let settings = { excludedHosts: "", suggest: true, theme: "system" };
     let formOpen = false;
+    let panel = null;
+    let suppressOnce = false;
 
     function apply(raw) {
         if (!raw) return;
@@ -22,7 +24,7 @@
         }
         if (!db || !Array.isArray(db.snippets)) return;
         snippets = db.snippets.filter((s) => s && s.abbr && s.body);
-        settings = Object.assign({ excludedHosts: "" }, db.settings || {});
+        settings = Object.assign({ excludedHosts: "", suggest: true, theme: "system" }, db.settings || {});
         index = EX.trigger.buildIndex(snippets);
     }
 
@@ -41,31 +43,337 @@
         console.warn("[Expand] storage unavailable", err);
     }
 
+    const SUGGEST_CSS = `
+        :host { all: initial; }
+        * { box-sizing: border-box; }
+        .wrap {
+            width: 316px;
+            overflow: hidden;
+            border: 1px solid #c2bbaf;
+            border-radius: 4px;
+            background: #fbfaf7;
+            color: #1b1a18;
+            font: 13px/1.4 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            box-shadow: 0 10px 28px rgb(0 0 0 / 0.18);
+        }
+        .head {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 10px;
+            border-bottom: 1px solid #e6e1d8;
+            color: #6d675f;
+            font-size: 10px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        .head b { color: #b8461b; font-weight: 600; }
+        .list { max-height: 232px; overflow: auto; padding: 3px; }
+        .item {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            padding: 5px 7px;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+        .item[data-on] { background: #f7e4da; }
+        .abbr {
+            flex: none;
+            min-width: 62px;
+            color: #b8461b;
+            font: 11.5px/1.5 ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo, monospace;
+        }
+        .name {
+            color: #1b1a18;
+            font-size: 12.5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .foot {
+            padding: 4px 10px 5px;
+            border-top: 1px solid #e6e1d8;
+            color: #6d675f;
+            font-size: 10.5px;
+        }
+        :host([data-theme="dark"]) .wrap {
+            background: #1a1917;
+            color: #eae6df;
+            border-color: #4a453f;
+            box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
+        }
+        :host([data-theme="dark"]) .head { color: #9a938a; border-color: #322f2b; }
+        :host([data-theme="dark"]) .head b,
+        :host([data-theme="dark"]) .abbr { color: #e2703d; }
+        :host([data-theme="dark"]) .item[data-on] { background: #2c1d15; }
+        :host([data-theme="dark"]) .name { color: #eae6df; }
+        :host([data-theme="dark"]) .foot { color: #9a938a; border-color: #322f2b; }
+    `;
+
+    function isDark() {
+        const pref = settings.theme || "system";
+        return pref === "dark" || (pref === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    }
+
+    function ensurePanel() {
+        if (panel) return panel;
+
+        const host = document.createElement("div");
+        host.id = "expand-suggest-host";
+        host.style.position = "fixed";
+        host.style.zIndex = "2147483647";
+        host.style.left = "0";
+        host.style.top = "0";
+        if (isDark()) host.dataset.theme = "dark";
+
+        const shadow = host.attachShadow({ mode: "open" });
+        let styleNode = null;
+
+        try {
+            const sheet = new CSSStyleSheet();
+            sheet.replaceSync(SUGGEST_CSS);
+            shadow.adoptedStyleSheets = [sheet];
+        } catch (err) {
+            styleNode = document.createElement("style");
+            styleNode.textContent = SUGGEST_CSS;
+        }
+
+        const wrap = document.createElement("div");
+        wrap.className = "wrap";
+        const head = document.createElement("div");
+        head.className = "head";
+        const title = document.createElement("span");
+        title.textContent = "Snippets";
+        const count = document.createElement("b");
+        head.append(title, count);
+        const list = document.createElement("div");
+        list.className = "list";
+        const foot = document.createElement("div");
+        foot.className = "foot";
+        foot.textContent = "Tab insert \u00b7 \u2191\u2193 pick \u00b7 Esc close";
+
+        wrap.append(head, list, foot);
+        shadow.append(wrap);
+        if (styleNode) shadow.prepend(styleNode);
+        document.documentElement.append(host);
+
+        panel = { host: host, wrap: wrap, list: list, count: count, items: [], active: 0, state: null };
+        return panel;
+    }
+
+    function hideSuggest() {
+        if (!panel) return;
+        panel.host.style.display = "none";
+        panel.state = null;
+        panel.active = 0;
+    }
+
+    function placePanel(target) {
+        const wrap = panel.wrap.getBoundingClientRect();
+        const rect = EX.trigger.caretRectFor(target);
+        const gap = 6;
+
+        let left = rect ? rect.left : 12;
+        let top = rect ? rect.bottom + gap : 12;
+        left = Math.max(8, Math.min(left, window.innerWidth - wrap.width - 8));
+        if (top + wrap.height > window.innerHeight - 8) {
+            top = Math.max(8, (rect ? rect.top : 0) - wrap.height - gap);
+        }
+
+        panel.host.style.left = Math.round(left) + "px";
+        panel.host.style.top = Math.round(top) + "px";
+    }
+
+    function setActive(index) {
+        if (!panel || !panel.state) return;
+        const count = panel.state.matches.length;
+        panel.active = ((index % count) + count) % count;
+        panel.items.forEach((row, i) => row.toggleAttribute("data-on", i === panel.active));
+        const row = panel.items[panel.active];
+        if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
+    }
+
+    function showSuggest(target, before, matches) {
+        const p = ensurePanel();
+        if (isDark() !== (p.host.dataset.theme === "dark")) {
+            if (isDark()) p.host.dataset.theme = "dark";
+            else delete p.host.dataset.theme;
+        }
+
+        p.state = { target: target, before: before, matches: matches, query: before.word || "" };
+        p.active = 0;
+        p.items = [];
+        p.list.textContent = "";
+
+        matches.forEach((snippet, i) => {
+            const row = document.createElement("div");
+            row.className = "item";
+            if (i === 0) row.setAttribute("data-on", "");
+
+            const abbr = document.createElement("span");
+            abbr.className = "abbr";
+            abbr.textContent = snippet.abbr;
+
+            const name = document.createElement("span");
+            name.className = "name";
+            name.textContent = snippet.name || "Untitled snippet";
+
+            row.append(abbr, name);
+            row.setAttribute("data-expand-row", "1");
+            row.addEventListener("mousemove", () => setActive(i));
+            row.addEventListener("mousedown", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                choose(i);
+            });
+
+            p.list.append(row);
+            p.items.push(row);
+        });
+
+        p.count.textContent = matches.length + (matches.length === 1 ? " match" : " matches");
+        p.host.style.display = "";
+        placePanel(target);
+    }
+
+    function refresh(target) {
+        if (formOpen || settings.suggest === false) {
+            hideSuggest();
+            return;
+        }
+        if (suppressOnce) {
+            suppressOnce = false;
+            hideSuggest();
+            return;
+        }
+        if (!target || !target.isConnected || !EX.trigger.isEditable(target)) {
+            hideSuggest();
+            return;
+        }
+        if (EX.trigger.hostBlocked(location.hostname, settings.excludedHosts)) {
+            hideSuggest();
+            return;
+        }
+
+        const isField = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+        const before = isField ? EX.trigger.fieldTextBefore(target) : EX.trigger.editableTextBefore();
+        if (!before || !before.word) {
+            hideSuggest();
+            return;
+        }
+
+        const win = EX.trigger.triggerWindow(before);
+        const matches = EX.trigger.suggest(snippets, win.query, 6);
+        if (!matches.length && !win.anchored) {
+            hideSuggest();
+            return;
+        }
+
+        before.start = win.start;
+        before.word = win.query;
+        showSuggest(target, before, matches);
+    }
+
+    async function choose(index) {
+        if (!panel || !panel.state) return;
+        const state = panel.state;
+        const snippet = state.matches[index];
+        if (!snippet) return;
+
+        suppressOnce = true;
+        const anchor = EX.trigger.caretRectFor(state.target);
+        hideSuggest();
+
+        try {
+            await start(state.target, state.before, snippet, "", anchor);
+        } catch (err) {
+            console.warn("[Expand] expansion failed", err);
+        }
+    }
+
     function onKeydown(event) {
         if (event.defaultPrevented || event.isComposing) return;
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (formOpen) return;
 
+        const target = event.target;
+        const open = !!(panel && panel.state);
+        if (!open && !EX.trigger.isEditable(target)) return;
+        if (!open && EX.trigger.hostBlocked(location.hostname, settings.excludedHosts)) return;
+
+        if (open) {
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                event.stopPropagation();
+                setActive(panel.active + (event.key === "ArrowDown" ? 1 : -1));
+                return;
+            }
+            if (event.key === "Tab" && !event.shiftKey) {
+                event.preventDefault();
+                event.stopPropagation();
+                choose(panel.active);
+                return;
+            }
+            if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                hideSuggest();
+                return;
+            }
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") {
+                hideSuggest();
+                return;
+            }
+        }
+
         const delimiter = EX.trigger.delimiterFromEvent(event);
         if (delimiter == null) return;
 
-        const target = event.target;
-        if (!EX.trigger.isEditable(target)) return;
-        if (EX.trigger.hostBlocked(location.hostname, settings.excludedHosts)) return;
-
         const isField = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
         const before = isField ? EX.trigger.fieldTextBefore(target) : EX.trigger.editableTextBefore();
-        if (!before || !before.word) return;
+        if (!before || !before.word) {
+            if (open) hideSuggest();
+            return;
+        }
 
         const snippet = EX.trigger.lookup(index, before.word);
-        if (!snippet) return;
+        if (!snippet) {
+            if (open) hideSuggest();
+            return;
+        }
 
         event.preventDefault();
         event.stopPropagation();
+        hideSuggest();
+        suppressOnce = true;
 
         const anchor = EX.trigger.caretRect();
         start(target, before, snippet, delimiter, anchor).catch((err) => console.warn("[Expand] expansion failed", err));
     }
+
+    window.addEventListener("keydown", onKeydown, true);
+
+    window.addEventListener("input", (event) => {
+        if (event.isComposing) return;
+        refresh(event.target);
+    }, true);
+
+    window.addEventListener("mousedown", (event) => {
+        if (!panel || !panel.state) return;
+        if (event.composedPath().includes(panel.host)) return;
+        hideSuggest();
+    }, true);
+
+    window.addEventListener("focusout", () => {
+        setTimeout(() => {
+            if (!panel || !panel.state) return;
+            if (!EX.trigger.isEditable(document.activeElement)) hideSuggest();
+        }, 0);
+    }, true);
+
+    window.addEventListener("scroll", () => {
+        if (panel && panel.state) hideSuggest();
+    }, true);
 
     async function start(target, before, snippet, delimiter, anchor) {
         let defs = [];
@@ -132,7 +440,7 @@
             const body = at >= 0 ? html.split(marker).join("") : html;
             const mark = delimiter === "\n" ? "<br>" : EX.trigger.escapeHTML(delimiter);
             EX.trigger.insertIntoEditable(before.node, before.start, before.end, body + mark, true);
-            if (at >= 0) EX.trigger.moveCaretBack(tail.length + 1);
+            if (at >= 0) EX.trigger.moveCaretBack(tail.length + (delimiter ? 1 : 0));
             return;
         }
 
@@ -363,6 +671,4 @@
             if (first) setTimeout(() => first.focus(), 0);
         });
     }
-
-    window.addEventListener("keydown", onKeydown, true);
 })();

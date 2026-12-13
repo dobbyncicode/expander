@@ -1,6 +1,6 @@
 # Expand
 
-Snippet expander with a dashboard and a Chrome extension. Type an abbreviation, hit space, get the whole block.
+Snippet expander with a dashboard and a Chrome extension. Start typing an abbreviation, pick from the suggestion list, Tab to insert.
 
 - Snippets only: no notes, no AI, no clipboard history.
 - Fill-ins (`{{fill:Client}}`), tokens (`{{date}}`, `{{clipboard}}`, `{{cursor}}`), includes (`{{snippet:;sig}}`).
@@ -8,6 +8,18 @@ Snippet expander with a dashboard and a Chrome extension. Type an abbreviation, 
 - Plain or formatted bodies. Tick **Formatted** next to Body to write HTML (`<strong>`, `<ul>`, `<a href>`); expansion keeps the markup in rich editors and strips tags in plain fields.
 - Same trigger rules as that other app: the word expands when the delimiter (space, tab, enter, punctuation) is typed. Per-snippet case sensitivity, per-site blocklist.
 - Light and dark theme, local only. Library lives in `localStorage` (web) or `chrome.storage.local` (extension).
+
+## Triggering
+
+Type anywhere and matches surface as you type — the `;` is a search key, not a required prefix:
+
+- `sig` suggests **Email signature (`;sig`)**; keep typing to filter.
+- `;` alone opens the full list, then filters as you type.
+- **↑ / ↓** moves the selection, **Tab** inserts the highlighted snippet (replacing what you typed), **Esc** closes the list.
+- Typing the full abbreviation still expands on the delimiter, e.g. `;sig` + space.
+- Partial words match too: `recap` finds `;meet` (name "Meeting recap"), `atus` finds `;status`.
+
+Suggestions can be turned off in Settings ("Suggest snippets while typing") — full-abbreviation + delimiter keeps working either way.
 
 ## Run the dashboard
 
@@ -55,4 +67,4 @@ Engine tests are plain Node, no dependencies:
 node tests/run.js
 ```
 
-They cover the expression parser, template rendering, control flow, fill collection, include cycles, and trigger matching.
+They cover the expression parser, template rendering, control flow, fill collection, include cycles, trigger matching, and suggestion ranking.

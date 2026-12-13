@@ -34,6 +34,73 @@
         return null;
     }
 
+    function normalizeAbbr(abbr) {
+        return String(abbr || "")
+            .toLowerCase()
+            .replace(/^[^a-z0-9]+/, "");
+    }
+
+    function stripTriggerPrefix(query) {
+        return String(query || "").replace(/^[^a-z0-9]+/, "");
+    }
+
+    function containsQuery(abbr, query) {
+        return abbr.includes(query) || abbr.includes(" " + query) || abbr.split(" ").some((word) => word.startsWith(query));
+    }
+
+    function suggest(snippets, query, limit) {
+        const list = snippets || [];
+        const raw = String(query || "");
+        const bare = normalizeAbbr(raw);
+        const anchored = /^[^a-z0-9]/.test(raw);
+        const cap = limit || 6;
+
+        const byRecency = (a, b) => (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0) || (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+
+        if (!bare) {
+            return list.filter((s) => s && s.abbr && s.body).slice().sort(byRecency).slice(0, cap);
+        }
+
+        const seen = new Set();
+        const hits = [];
+
+        for (const snippet of list) {
+            if (!snippet || !snippet.abbr || !snippet.body) continue;
+            const abbr = snippet.abbr.toLowerCase();
+            if (seen.has(abbr)) continue;
+
+            const bareAbbr = normalizeAbbr(snippet.abbr);
+            const name = String(snippet.name || "").toLowerCase();
+            const words = bareAbbr.split(/[-_\s]+/).filter(Boolean);
+            let rank = -1;
+
+            if (bareAbbr.startsWith(bare)) rank = 0;
+            else if (containsQuery(bareAbbr, bare) || words.some((word) => word.startsWith(bare))) rank = 1;
+            else if (name.startsWith(bare)) rank = 2;
+            else if (name.includes(bare)) rank = 3;
+            if (rank < 0) continue;
+
+            if (abbr === raw.toLowerCase()) rank -= 0.5;
+            seen.add(abbr);
+            hits.push({
+                snippet: snippet,
+                rank: rank,
+                favorite: snippet.favorite ? 1 : 0,
+                at: snippet.updatedAt || snippet.createdAt || 0,
+            });
+        }
+
+        hits.sort((a, b) => a.rank - b.rank || b.favorite - a.favorite || b.at - a.at);
+        return hits.slice(0, cap).map((hit) => hit.snippet);
+    }
+
+    function triggerWindow(before) {
+        const word = before.word || "";
+        const cut = word.lastIndexOf(";");
+        const query = cut >= 0 ? word.slice(cut + 1) : word;
+        return { query: query, start: cut >= 0 ? before.start + cut : before.start, anchored: cut >= 0 };
+    }
+
     function isEditable(el) {
         if (!el || el.nodeType !== 1) return false;
         if (el.tagName === "TEXTAREA") return !el.disabled && !el.readOnly;
@@ -161,6 +228,62 @@
         return null;
     }
 
+    function fieldCaretRect(el) {
+        if (!el || !root.getComputedStyle) return null;
+
+        const doc = el.ownerDocument || root.document;
+        const box = el.getBoundingClientRect();
+        const cs = root.getComputedStyle(el);
+        const value = el.value || "";
+        const caret = typeof el.selectionStart === "number" ? el.selectionStart : value.length;
+
+        const mirror = doc.createElement("div");
+        const style = mirror.style;
+        style.position = "fixed";
+        style.visibility = "hidden";
+        style.pointerEvents = "none";
+        style.boxSizing = "border-box";
+        style.overflow = "hidden";
+        style.whiteSpace = el.tagName === "INPUT" ? "pre" : "pre-wrap";
+        style.overflowWrap = cs.overflowWrap;
+        style.wordBreak = cs.wordBreak;
+        style.width = box.width + "px";
+        style.left = box.left - (el.scrollLeft || 0) + "px";
+        style.top = box.top - (el.scrollTop || 0) + "px";
+
+        const props = [
+            "fontFamily", "fontSize", "fontWeight", "fontStyle", "lineHeight",
+            "letterSpacing", "textTransform", "paddingTop", "paddingRight",
+            "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth",
+            "borderBottomWidth", "borderLeftWidth",
+        ];
+        for (const prop of props) style[prop] = cs[prop];
+
+        mirror.textContent = value.slice(0, caret);
+
+        const marker = doc.createElement("span");
+        marker.textContent = value.slice(caret) || ".";
+        mirror.append(marker);
+
+        doc.body.append(mirror);
+        const rect = marker.getBoundingClientRect();
+        mirror.remove();
+
+        return {
+            left: rect.left,
+            top: rect.top,
+            bottom: rect.bottom,
+            height: rect.height || parseFloat(cs.lineHeight) || 16,
+        };
+    }
+
+    function caretRectFor(el) {
+        if (el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA")) return fieldCaretRect(el);
+        const rect = caretRect();
+        if (rect) return rect;
+        return el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+    }
+
     function hostBlocked(host, list) {
         if (!host) return false;
         const entries = String(list || "")
@@ -238,6 +361,9 @@
     EX.trigger = {
         buildIndex: buildIndex,
         lookup: lookup,
+        normalizeAbbr: normalizeAbbr,
+        suggest: suggest,
+        triggerWindow: triggerWindow,
         wordBefore: wordBefore,
         isEditable: isEditable,
         delimiterFromEvent: delimiterFromEvent,
@@ -247,6 +373,8 @@
         insertIntoEditable: insertIntoEditable,
         moveCaretBack: moveCaretBack,
         caretRect: caretRect,
+        fieldCaretRect: fieldCaretRect,
+        caretRectFor: caretRectFor,
         hostBlocked: hostBlocked,
         flattenLines: flattenLines,
         flattenMarked: flattenMarked,

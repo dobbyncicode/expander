@@ -183,6 +183,25 @@ check("case sensitive hit", EX.trigger.lookup(index, "Zed").body, "two");
 check("duplicate keeps first", EX.trigger.lookup(index, ";dup").body, "first");
 check("lookup miss", EX.trigger.lookup(index, "nope"), null);
 
+const pool = [
+    { abbr: ";sig", name: "Email signature", body: "b1", createdAt: 1 },
+    { abbr: ";status", name: "Project status", body: "b2", createdAt: 2 },
+    { abbr: ";standup", name: "Standup update", body: "b3", createdAt: 3 },
+    { abbr: "ty", name: "Thank you", body: "b4", createdAt: 4 },
+    { abbr: ";meet", name: "Meeting recap", body: "b5", createdAt: 5 },
+];
+checkDeep("suggest prefix", EX.trigger.suggest(pool, "sig").map((s) => s.abbr), [";sig"]);
+checkDeep("suggest partial", EX.trigger.suggest(pool, "s").map((s) => s.abbr), [";standup", ";status", ";sig"]);
+checkDeep("suggest bare abbr", EX.trigger.suggest(pool, "ty").map((s) => s.abbr), ["ty"]);
+checkDeep("suggest name section", EX.trigger.suggest(pool, "recap").map((s) => s.abbr), [";meet"]);
+checkDeep("suggest abbr section", EX.trigger.suggest(pool, "atus").map((s) => s.abbr), [";status"]);
+check("suggest empty query browses", EX.trigger.suggest(pool, ";").length, 5);
+check("suggest no match", EX.trigger.suggest(pool, "zzz").length, 0);
+check("suggest limit", EX.trigger.suggest(pool, "a", 2).length <= 2, true);
+checkDeep("trigger window anchored", EX.trigger.triggerWindow({ word: "abc;sig", start: 4 }), { query: "sig", start: 7, anchored: true });
+checkDeep("trigger window plain", EX.trigger.triggerWindow({ word: "sig", start: 6 }), { query: "sig", start: 6, anchored: false });
+checkDeep("trigger window just ;", EX.trigger.triggerWindow({ word: ";", start: 0 }), { query: "", start: 0, anchored: true });
+
 check("host block exact", EX.trigger.hostBlocked("github.com", "github.com"), true);
 check("host block suffix", EX.trigger.hostBlocked("gist.github.com", "github.com"), true);
 check("host block wildcard", EX.trigger.hostBlocked("mail.example.com", "*.example.com"), true);

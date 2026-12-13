@@ -28,7 +28,6 @@
                 folderId: personal,
                 favorite: true,
                 caseSensitive: false,
-                hint: "Sign off any email",
                 desc: "Plain signature block. No tokens, expands exactly as written.",
                 body: ["Best,", "", "Alex Rivera", "Product Lead, Northwind Labs", "alex@northwind.co"].join("\n"),
             },
@@ -39,7 +38,6 @@
                 folderId: personal,
                 favorite: false,
                 caseSensitive: false,
-                hint: "Long date, fills itself",
                 desc: "Date token with a custom format. Change the format inside the braces.",
                 body: "{{date:MMMM D, YYYY}}",
             },
@@ -50,7 +48,6 @@
                 folderId: work,
                 favorite: true,
                 caseSensitive: false,
-                hint: "Recap with owners and a due date",
                 desc: "Fill-in fields, a select menu, and a date computed seven days ahead.",
                 body: [
                     "Recap — {{fill:Client}} ({{date:MMM D}})",
@@ -67,7 +64,6 @@
                 folderId: work,
                 favorite: false,
                 caseSensitive: false,
-                hint: "Hours x rate with conditional terms",
                 desc: "Arithmetic with money(), then an if/else that picks the billing terms from the hours typed in.",
                 body: [
                     "Invoice {{date:YYYYMM}}-{{fill:Client}}",
@@ -86,7 +82,6 @@
                 folderId: work,
                 favorite: false,
                 caseSensitive: false,
-                hint: "Sets variables, discounts above 1500",
                 desc: "{{set}} variables, reused across tokens, with a volume discount branch.",
                 body: [
                     "{{set hours = num(Hours)}}",
@@ -109,7 +104,6 @@
                 folderId: work,
                 favorite: false,
                 caseSensitive: false,
-                hint: "Three-line daily update",
                 desc: "Plain prompts with defaults you can accept by pressing Enter.",
                 body: [
                     "Standup — {{date:ddd, MMM D}}",
@@ -126,7 +120,6 @@
                 folderId: personal,
                 favorite: false,
                 caseSensitive: false,
-                hint: "Shipping address",
                 desc: "Static text, expands the moment the delimiter is typed.",
                 body: ["Northwind Labs", "221B Harbor Street, Suite 4", "Portland, OR 97204"].join("\n"),
             },
@@ -137,7 +130,6 @@
                 folderId: work,
                 favorite: false,
                 caseSensitive: false,
-                hint: "Checkbox fill-ins",
                 desc: "Checkbox fields resolve to an x when ticked, and the caret lands after the list.",
                 body: [
                     "Follow-up — {{fill:Client}}",
@@ -156,7 +148,6 @@
                 folderId: personal,
                 favorite: false,
                 caseSensitive: false,
-                hint: "Greeting with caret in the body",
                 desc: "The cursor token puts the caret where you actually start typing.",
                 body: ["Hi {{fill:Name}},", "", "{{cursor}}", "", "Best,", "Alex"].join("\n"),
             },
@@ -168,7 +159,6 @@
                 favorite: false,
                 caseSensitive: false,
                 html: true,
-                hint: "Formatted bullet update",
                 desc: "Formatted snippet: the body is HTML, so bold text and bullets survive in rich editors.",
                 body: [
                     "<p><strong>Status — {{date:MMM D}}</strong></p>",
@@ -323,7 +313,6 @@
                 favorite: false,
                 caseSensitive: false,
                 html: false,
-                hint: "",
                 desc: "",
             },
             partial || {},
@@ -363,7 +352,6 @@
             folderId: source.folderId,
             caseSensitive: source.caseSensitive,
             html: !!source.html,
-            hint: source.hint,
             desc: source.desc,
         });
     }
