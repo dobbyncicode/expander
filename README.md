@@ -14,10 +14,16 @@ Snippet expander with a dashboard and a Chrome extension. Start typing an abbrev
 Type anywhere and matches surface as you type — the `;` is a search key, not a required prefix:
 
 - `sig` suggests **Email signature (`;sig`)**; keep typing to filter.
-- `;` alone opens the full list, then filters as you type.
+- `;` alone opens the list, then filters as you type.
 - **↑ / ↓** moves the selection, **Tab** inserts the highlighted snippet (replacing what you typed), **Esc** closes the list.
+- **← / →** switches the group the results come from: All snippets → Favorites → each folder → Template helpers.
 - Typing the full abbreviation still expands on the delimiter, e.g. `;sig` + space.
 - Partial words match too: `recap` finds `;meet` (name "Meeting recap"), `atus` finds `;status`.
+- Works in plain inputs, textareas, rich text editors, fields inside shadow DOM, and editors inside iframes.
+
+The **Template helpers** group lists the snippet language itself — `{{fill:Name}}`, `{{date:…}}`, `{{clipboard}}`, `money()`, `addDays()` and friends. Tab writes the token so you can discover the syntax while typing.
+
+In the dashboard body editor the same popup turns into autocomplete: typing `{{` lists tokens, `{{= ` lists expression helpers, and `{{snippet:` completes abbreviations. Tab completes and closes the braces.
 
 Suggestions can be turned off in Settings ("Suggest snippets while typing") — full-abbreviation + delimiter keeps working either way.
 
@@ -67,4 +73,4 @@ Engine tests are plain Node, no dependencies:
 node tests/run.js
 ```
 
-They cover the expression parser, template rendering, control flow, fill collection, include cycles, trigger matching, and suggestion ranking.
+They cover the expression parser, template rendering, control flow, fill collection, include cycles, trigger matching, suggestion ranking, and the helper catalog.

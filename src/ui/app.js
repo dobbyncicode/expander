@@ -378,7 +378,7 @@
         const tryInput = el("textarea", {
             class: "try-input",
             rows: "1",
-            placeholder: "Type ;abbr to search, Tab to insert, Esc to cancel",
+            placeholder: "Type part of an abbr — Tab inserts, arrows pick, Esc cancels",
             spellcheck: "false",
             "aria-label": "Try an expansion",
         });
@@ -390,160 +390,8 @@
             tryInput
         );
 
-        const suggestHost = el("div", { class: "suggest-host", style: "display:none; position:fixed; z-index:1000;" });
-        previewBox.append(tryRow, suggestHost);
+        previewBox.append(tryRow);
 
-        let suggestState = null;
-        let suggestActive = 0;
-        let suggestItems = [];
-        let suppressOnce = false;
-
-        function buildSuggestPanel() {
-            const snippets = EX.store.snippets().filter((s) => s && s.abbr && s.body);
-            const index = EX.trigger.buildIndex(snippets);
-            return { snippets: snippets, index: index };
-        }
-
-        function showSuggestPanel(target, before, matches) {
-            suggestState = { target: target, before: before, matches: matches };
-            suggestActive = 0;
-            suggestItems = [];
-            suggestHost.textContent = "";
-
-            matches.forEach((snippet, i) => {
-                const row = el("div", { class: "suggest-item" + (i === 0 ? " active" : ""), "data-idx": i });
-                row.append(
-                    el("span", { class: "suggest-abbr", text: snippet.abbr }),
-                    el("span", { class: "suggest-name", text: snippet.name || "Untitled" })
-                );
-                row.addEventListener("mousedown", (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    chooseSuggest(i);
-                });
-                row.addEventListener("mouseenter", () => setSuggestActive(i));
-                suggestHost.append(row);
-                suggestItems.push(row);
-            });
-
-            suggestHost.style.display = "";
-            positionSuggestPanel(target);
-        }
-
-        function positionSuggestPanel(target) {
-            const rect = target.getBoundingClientRect();
-            const hostRect = suggestHost.getBoundingClientRect();
-            const gap = 4;
-            let top = rect.bottom + gap;
-            let left = rect.left;
-            if (top + hostRect.height > window.innerHeight - 8) top = rect.top - hostRect.height - gap;
-            if (left + hostRect.width > window.innerWidth - 8) left = window.innerWidth - hostRect.width - 8;
-            suggestHost.style.top = Math.round(top) + "px";
-            suggestHost.style.left = Math.round(left) + "px";
-        }
-
-        function hideSuggestPanel() {
-            suggestHost.style.display = "none";
-            suggestState = null;
-            suggestActive = 0;
-            suggestItems = [];
-        }
-
-        function setSuggestActive(idx) {
-            if (!suggestState) return;
-            const count = suggestState.matches.length;
-            suggestActive = ((idx % count) + count) % count;
-            suggestItems.forEach((row, i) => row.classList.toggle("active", i === suggestActive));
-            if (suggestItems[suggestActive]) suggestItems[suggestActive].scrollIntoView({ block: "nearest" });
-        }
-
-        function chooseSuggest(idx) {
-            if (!suggestState) return;
-            const snippet = suggestState.matches[idx];
-            if (!snippet) return;
-            const before = suggestState.before;
-            hideSuggestPanel();
-            suppressOnce = true;
-            expandInto(tryInput, before, snippet, "").then((done) => {
-                if (done) flash("Expanded " + snippet.abbr);
-            });
-        }
-
-        function refreshSuggest(target) {
-            if (suggestState && suggestState.target !== target) return;
-            if (suppressOnce) {
-                suppressOnce = false;
-                hideSuggestPanel();
-                return;
-            }
-            const before = EX.trigger.fieldTextBefore(target);
-            if (!before || !before.word) { hideSuggestPanel(); return; }
-
-            const win = EX.trigger.triggerWindow(before);
-            const matches = EX.trigger.suggest(EX.store.snippets(), win.query, 8);
-
-            if (!matches.length && !win.anchored) { hideSuggestPanel(); return; }
-
-            before.start = win.start;
-            before.word = win.query;
-            showSuggestPanel(target, before, matches);
-        }
-
-        tryInput.addEventListener("keydown", (event) => {
-            if (event.isComposing) return;
-            if (event.ctrlKey || event.metaKey || event.altKey) return;
-
-            if (suggestState) {
-                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    event.preventDefault();
-                    setSuggestActive(suggestActive + (event.key === "ArrowDown" ? 1 : -1));
-                    return;
-                }
-                if (event.key === "Tab" && !event.shiftKey) {
-                    event.preventDefault();
-                    chooseSuggest(suggestActive);
-                    return;
-                }
-                if (event.key === "Escape") {
-                    event.preventDefault();
-                    hideSuggestPanel();
-                    return;
-                }
-                if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") {
-                    hideSuggestPanel();
-                    return;
-                }
-            }
-
-            const delimiter = EX.trigger.delimiterFromEvent(event);
-            if (delimiter == null) return;
-
-            const before = EX.trigger.fieldTextBefore(tryInput);
-            if (!before || !before.word) {
-                if (suggestState) hideSuggestPanel();
-                return;
-            }
-
-            const { snippets, index } = buildSuggestPanel();
-            const match = EX.trigger.lookup(index, before.word);
-            if (!match) {
-                if (suggestState) hideSuggestPanel();
-                return;
-            }
-
-            event.preventDefault();
-            hideSuggestPanel();
-            suppressOnce = true;
-            expandInto(tryInput, before, match, delimiter).then((done) => {
-                if (done) flash("Expanded " + match.abbr);
-            });
-        });
-
-        tryInput.addEventListener("input", () => refreshSuggest(tryInput));
-
-        document.addEventListener("mousedown", (event) => {
-            if (suggestState && !suggestHost.contains(event.target) && event.target !== tryInput) hideSuggestPanel();
-        });
 
         function paintPreview() {
             let fills = {};
@@ -687,6 +535,9 @@
             )
         );
 
+        attachSuggest(tryInput, "expand");
+        attachSuggest(editor, "author");
+
         paintMode();
     }
 
@@ -696,6 +547,298 @@
         if (!source.includes("{{clipboard}}")) return Promise.resolve(null);
         if (!navigator.clipboard || !navigator.clipboard.readText) return Promise.resolve("");
         return navigator.clipboard.readText().catch(() => "");
+    }
+
+    /* ---------- suggestion popups ---------- */
+
+    function tokenContext(field) {
+        const value = field.value || "";
+        const caret = typeof field.selectionStart === "number" ? field.selectionStart : value.length;
+        const head = value.slice(0, caret);
+        const open = head.lastIndexOf("{{");
+        if (open < 0) return null;
+        const tail = head.slice(open);
+        if (tail.includes("}}")) return null;
+        const inner = head.slice(open + 2);
+
+        if (inner.startsWith("=")) {
+            const word = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(inner.slice(1));
+            if (!word) return null;
+            return { kind: "expr", query: word[1].toLowerCase(), start: caret - word[1].length, end: caret };
+        }
+        const include = /^snippet:(.*)$/i.exec(inner);
+        if (include) return { kind: "include", query: include[1], start: caret - include[1].length, end: caret };
+        return { kind: "token", query: inner.replace(/[^A-Za-z0-9]+$/, "").toLowerCase(), start: caret - inner.length, end: caret };
+    }
+
+    function insertRaw(field, before, text, back) {
+        EX.trigger.insertIntoField(field, before.start, before.end, text);
+        if (back) {
+            const caret = before.start + text.length - back;
+            try {
+                field.setSelectionRange(caret, caret);
+            } catch (err) {
+                /* some inputs disallow selection */
+            }
+        }
+    }
+
+    let livePopups = [];
+
+    function attachSuggest(target, mode) {
+        livePopups = livePopups.filter((popup) => {
+            if (popup.target.isConnected || !popup.host.isConnected) return popup.target.isConnected;
+            popup.host.remove();
+            return false;
+        });
+
+        const host = el("div", { class: "suggest-host", id: mode === "author" ? "suggest-author" : "suggest-expand", style: "display:none; position:fixed; z-index:1000;" });
+        document.body.append(host);
+        let state = null;
+        let active = 0;
+        let rows = [];
+        let suppress = false;
+
+        function expandGroups() {
+            const list = [
+                { name: "All snippets", test: () => true },
+                { name: "Favorites", test: (s) => !!s.favorite },
+            ];
+            for (const folder of EX.store.folders()) list.push({ name: folder.name, test: (s) => s.folderId === folder.id });
+            list.push({ name: "Template helpers", helpers: true });
+            return list;
+        }
+
+        function helperItem(h) {
+            return { kind: "helper", tag: h.tag, label: h.label, detail: h.detail, text: h.text, back: h.back || 0 };
+        }
+
+        function expandItems(group, query) {
+            if (group.helpers) {
+                return EX.template.matchHelpers(query, EX.template.HELPERS.concat(EX.template.FN_HELPERS)).map(helperItem);
+            }
+            const pool = EX.store.snippets().filter((s) => s && s.abbr && s.body && group.test(s));
+            return EX.trigger.suggest(pool, query, 8).map((s) => ({ kind: "snippet", snippet: s }));
+        }
+
+        function authorItems(ctx) {
+            /* inside "{{= ...", so close the token after the helper */
+            if (ctx.kind === "expr") {
+                return EX.template.matchHelpers(ctx.query, EX.template.FN_HELPERS).map((h) => ({
+                    kind: "helper",
+                    tag: h.tag,
+                    label: h.label,
+                    detail: h.detail,
+                    text: h.text + "}}",
+                    back: (h.back || 0) + 2,
+                }));
+            }
+            if (ctx.kind === "include") {
+                return EX.trigger
+                    .suggest(EX.store.snippets(), ctx.query, 6)
+                    .map((s) => ({ kind: "helper", tag: "include", label: s.abbr, detail: s.name || "Snippet", text: s.abbr, back: 0 }));
+            }
+            /* already inside "{{", so strip the opening braces and shift the caret offset */
+            return EX.template.matchHelpers(ctx.query, EX.template.HELPERS).map((h) => ({
+                kind: "helper",
+                tag: h.tag,
+                label: h.label,
+                detail: h.detail,
+                text: h.text.replace(/^\{\{/, ""),
+                back: Math.max(0, (h.back || 0) - 2),
+            }));
+        }
+
+        function position() {
+            const rect = EX.trigger.caretRectFor(target);
+            const hostRect = host.getBoundingClientRect();
+            const gap = 4;
+            let top = rect ? rect.bottom + gap : 12;
+            let left = rect ? rect.left : 12;
+            if (top + hostRect.height > window.innerHeight - 8) top = Math.max(8, (rect ? rect.top : 0) - hostRect.height - gap);
+            left = Math.max(8, Math.min(left, window.innerWidth - hostRect.width - 8));
+            host.style.top = Math.round(top) + "px";
+            host.style.left = Math.round(left) + "px";
+        }
+
+        function paint(items, groupName) {
+            rows = [];
+            host.textContent = "";
+            if (groupName) host.append(el("div", { class: "suggest-head", text: groupName }));
+            items.forEach((item, i) => {
+                const row = el("div", { class: "suggest-item" + (i === active ? " active" : "") });
+                row.append(
+                    el("span", { class: "suggest-abbr", text: item.kind === "helper" ? item.tag : item.snippet.abbr }),
+                    el("span", { class: "suggest-name", text: item.kind === "helper" ? item.label : item.snippet.name || "Untitled" })
+                );
+                if (item.kind === "helper") row.title = item.label + " \u2014 " + item.detail;
+                row.addEventListener("mousedown", (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    pick(item);
+                });
+                row.addEventListener("mouseenter", () => setActive(i));
+                host.append(row);
+                rows.push(row);
+            });
+            if (!items.length) host.append(el("div", { class: "suggest-empty", text: "no matches in this group" }));
+            host.style.display = "";
+            position();
+        }
+
+        function setActive(idx) {
+            if (!state || !rows.length) return;
+            active = ((idx % rows.length) + rows.length) % rows.length;
+            rows.forEach((row, i) => row.classList.toggle("active", i === active));
+            if (rows[active]) rows[active].scrollIntoView({ block: "nearest" });
+        }
+
+        function hide() {
+            host.style.display = "none";
+            host.textContent = "";
+            state = null;
+            active = 0;
+            rows = [];
+        }
+
+        function refresh() {
+            if (!target.isConnected) {
+                hide();
+                return;
+            }
+            if (suppress) {
+                suppress = false;
+                hide();
+                return;
+            }
+
+            if (mode === "author") {
+                const ctx = tokenContext(target);
+                if (!ctx) {
+                    hide();
+                    return;
+                }
+                const items = authorItems(ctx);
+                if (!items.length) {
+                    hide();
+                    return;
+                }
+                state = { before: { start: ctx.start, end: ctx.end, node: null, word: ctx.query }, items: items, groupIndex: 0 };
+                active = 0;
+                paint(items, "");
+                return;
+            }
+
+            const before = EX.trigger.fieldTextBefore(target);
+            if (!before || !before.word) {
+                hide();
+                return;
+            }
+            const win = EX.trigger.triggerWindow(before);
+            const gs = expandGroups();
+            const gi = state ? state.groupIndex : 0;
+            const pinned = !!(state && state.pinned && state.query === win.query);
+            const items = expandItems(gs[gi], win.query);
+            if (!items.length && !win.anchored && !pinned) {
+                hide();
+                return;
+            }
+            state = { before: Object.assign(before, { start: win.start, word: win.query }), items: items, groups: gs, groupIndex: gi, query: win.query, pinned: pinned && !items.length };
+            active = 0;
+            paint(items, gs[gi].name);
+            const all = document.querySelectorAll(".suggest-host");console.log("[dbg] after paint display=" + host.style.display + " kids=" + host.children.length + " mineParent=" + (host.parentNode === document.body) + " total=" + all.length + " other=" + (all[0] ? all[0].parentNode.id || all[0].parentNode.tagName : "none"));
+        }
+
+        function cycle(dir) {
+            if (!state || !state.groups) return;
+            const count = state.groups.length;
+            state.groupIndex = (((state.groupIndex + dir) % count) + count) % count;
+            const items = expandItems(state.groups[state.groupIndex], state.query);
+            state.items = items;
+            state.pinned = !items.length;
+            active = 0;
+            paint(items, state.groups[state.groupIndex].name);
+        }
+
+        function pick(item) {
+            const before = state ? state.before : null;
+            hide();
+            suppress = true;
+
+            if (item.kind === "helper") {
+                if (before) insertRaw(target, before, item.text, item.back);
+                return;
+            }
+            expandInto(target, before, item.snippet, "").then((done) => {
+                if (done) flash("Expanded " + item.snippet.abbr);
+            });
+        }
+
+        target.addEventListener("input", () => refresh());
+
+        target.addEventListener("keydown", (event) => {
+            if (event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+
+            if (state) {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    event.preventDefault();
+                    setActive(active + (event.key === "ArrowDown" ? 1 : -1));
+                    return;
+                }
+                if (event.key === "Tab" && !event.shiftKey) {
+                    event.preventDefault();
+                    const item = state.items[active];
+                    if (item) pick(item);
+                    return;
+                }
+                if (event.key === "Escape") {
+                    event.preventDefault();
+                    hide();
+                    return;
+                }
+                if (mode === "expand" && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+                    event.preventDefault();
+                    cycle(event.key === "ArrowRight" ? 1 : -1);
+                    return;
+                }
+                if (event.key === "Home" || event.key === "End") {
+                    hide();
+                    return;
+                }
+            }
+
+            if (mode !== "expand") return;
+
+            const delimiter = EX.trigger.delimiterFromEvent(event);
+            if (delimiter == null) return;
+
+            const before = EX.trigger.fieldTextBefore(target);
+            if (!before || !before.word) {
+                if (state) hide();
+                return;
+            }
+
+            const pool = EX.store.snippets().filter((s) => s && s.abbr && s.body);
+            const match = EX.trigger.lookup(EX.trigger.buildIndex(pool), before.word);
+            if (!match) {
+                if (state) hide();
+                return;
+            }
+
+            event.preventDefault();
+            hide();
+            expandInto(target, before, match, delimiter).then((done) => {
+                if (done) flash("Expanded " + match.abbr);
+            });
+        });
+
+        document.addEventListener("mousedown", (event) => {
+            if (state && !host.contains(event.target) && event.target !== target) hide();
+        });
+
+        const handle = { target: target, host: host, hide: hide };
+        livePopups.push(handle);
+        return handle;
     }
 
     async function expandInto(field, before, snippet, delimiter) {
@@ -949,7 +1092,8 @@
             ["+ - * / % ** ( )", "Arithmetic, with comparisons == != < <= > >= and && || !."],
             ["num upper lower cap trim len round money today addDays", "Helpers you can call inside {{= ...}}."],
             [";sig then space", "Expansion fires when the delimiter is typed, in any text field. Matching case is a per-snippet setting."],
-            ["sig, Tab", "Matches also surface while you type: arrows pick, Tab inserts, Esc closes. ; alone opens the full list."],
+            ["sig, Tab", "Matches also surface while you type: arrows pick, Tab inserts, Esc closes, left and right switch groups. ; alone opens the full list."],
+            ["{{ in the body", "Typing {{ in the body editor opens token suggestions; inside {{= }} it lists expression helpers."],
             ["Formatted", "Tick it next to Body to treat the body as HTML: bold, links and bullets land formatted in rich editors, and flatten to text everywhere else."],
         ];
 

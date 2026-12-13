@@ -8,6 +8,7 @@
     const KEY = "expand.db.v1";
 
     let snippets = [];
+    let folders = [];
     let index = EX.trigger.buildIndex([]);
     let settings = { excludedHosts: "", suggest: true, theme: "system" };
     let formOpen = false;
@@ -24,8 +25,24 @@
         }
         if (!db || !Array.isArray(db.snippets)) return;
         snippets = db.snippets.filter((s) => s && s.abbr && s.body);
+        folders = Array.isArray(db.folders) ? db.folders : [];
         settings = Object.assign({ excludedHosts: "", suggest: true, theme: "system" }, db.settings || {});
         index = EX.trigger.buildIndex(snippets);
+    }
+
+    /* --- [ i ] - sites retarget events to the shadow host; always use the real inner target - */
+    function deepTarget(event) {
+        if (event.composedPath) {
+            const path = event.composedPath();
+            if (path.length) return path[0];
+        }
+        return event.target;
+    }
+
+    function deepActive() {
+        let node = document.activeElement;
+        while (node && node.shadowRoot && node.shadowRoot.activeElement) node = node.shadowRoot.activeElement;
+        return node;
     }
 
     function resolveBody(abbr) {
@@ -150,14 +167,14 @@
         list.className = "list";
         const foot = document.createElement("div");
         foot.className = "foot";
-        foot.textContent = "Tab insert \u00b7 \u2191\u2193 pick \u00b7 Esc close";
+        foot.textContent = "Tab insert \u00b7 \u2191\u2193 pick \u00b7 \u2190\u2192 group \u00b7 Esc close";
 
         wrap.append(head, list, foot);
         shadow.append(wrap);
         if (styleNode) shadow.prepend(styleNode);
         document.documentElement.append(host);
 
-        panel = { host: host, wrap: wrap, list: list, count: count, items: [], active: 0, state: null };
+        panel = { host: host, wrap: wrap, list: list, count: count, title: title, items: [], active: 0, state: null };
         return panel;
     }
 
@@ -184,39 +201,54 @@
         panel.host.style.top = Math.round(top) + "px";
     }
 
+    function panelGroups() {
+        const groups = [
+            { name: "All snippets", test: () => true },
+            { name: "Favorites", test: (s) => !!s.favorite },
+        ];
+        for (const folder of folders) {
+            groups.push({ name: folder.name || "Folder", test: (s) => s.folderId === folder.id });
+        }
+        groups.push({ name: "Template helpers", helpers: true });
+        return groups;
+    }
+
+    function itemsFor(group, query) {
+        if (group.helpers) {
+            const all = EX.template.HELPERS.concat(EX.template.FN_HELPERS);
+            return EX.template.matchHelpers(query, all).map((h) => ({ kind: "helper", tag: h.tag, label: h.label, detail: h.detail, text: h.text, back: h.back || 0 }));
+        }
+        return EX.trigger.suggest(snippets.filter(group.test), query, 6).map((s) => ({ kind: "snippet", snippet: s }));
+    }
+
     function setActive(index) {
         if (!panel || !panel.state) return;
-        const count = panel.state.matches.length;
+        const count = panel.state.items.length;
+        if (!count) return;
         panel.active = ((index % count) + count) % count;
         panel.items.forEach((row, i) => row.toggleAttribute("data-on", i === panel.active));
         const row = panel.items[panel.active];
         if (row && row.scrollIntoView) row.scrollIntoView({ block: "nearest" });
     }
 
-    function showSuggest(target, before, matches) {
-        const p = ensurePanel();
-        if (isDark() !== (p.host.dataset.theme === "dark")) {
-            if (isDark()) p.host.dataset.theme = "dark";
-            else delete p.host.dataset.theme;
-        }
-
-        p.state = { target: target, before: before, matches: matches, query: before.word || "" };
-        p.active = 0;
+    function paintRows(items) {
+        const p = panel;
         p.items = [];
         p.list.textContent = "";
 
-        matches.forEach((snippet, i) => {
+        items.forEach((item, i) => {
             const row = document.createElement("div");
             row.className = "item";
             if (i === 0) row.setAttribute("data-on", "");
 
             const abbr = document.createElement("span");
             abbr.className = "abbr";
-            abbr.textContent = snippet.abbr;
+            abbr.textContent = item.kind === "helper" ? item.tag : item.snippet.abbr;
 
             const name = document.createElement("span");
             name.className = "name";
-            name.textContent = snippet.name || "Untitled snippet";
+            name.textContent = item.kind === "helper" ? item.label : item.snippet.name || "Untitled snippet";
+            if (item.kind === "helper") name.title = item.label + " \u2014 " + item.detail;
 
             row.append(abbr, name);
             row.setAttribute("data-expand-row", "1");
@@ -231,7 +263,20 @@
             p.items.push(row);
         });
 
-        p.count.textContent = matches.length + (matches.length === 1 ? " match" : " matches");
+        p.count.textContent = items.length + (items.length === 1 ? " match" : " matches");
+    }
+
+    function showSuggest(target, before, items, groups, groupIndex, pinned) {
+        const p = ensurePanel();
+        if (isDark() !== (p.host.dataset.theme === "dark")) {
+            if (isDark()) p.host.dataset.theme = "dark";
+            else delete p.host.dataset.theme;
+        }
+
+        p.state = { target: target, before: before, items: items, groups: groups, groupIndex: groupIndex, query: before.word || "", pinned: pinned };
+        p.active = 0;
+        paintRows(items);
+        p.title.textContent = groups[groupIndex].name;
         p.host.style.display = "";
         placePanel(target);
     }
@@ -263,29 +308,81 @@
         }
 
         const win = EX.trigger.triggerWindow(before);
-        const matches = EX.trigger.suggest(snippets, win.query, 6);
-        if (!matches.length && !win.anchored) {
+        const open = panel && panel.state;
+        const groups = panelGroups();
+        const groupIndex = open ? panel.state.groupIndex : 0;
+        const pinned = open && panel.state.pinned && panel.state.query === win.query;
+
+        const items = itemsFor(groups[groupIndex], win.query);
+        if (!items.length && !win.anchored && !pinned) {
             hideSuggest();
             return;
         }
 
         before.start = win.start;
         before.word = win.query;
-        showSuggest(target, before, matches);
+        showSuggest(target, before, items, groups, groupIndex, pinned && !items.length);
+    }
+
+    function cycleGroup(dir) {
+        if (!panel || !panel.state) return;
+        const state = panel.state;
+        const count = state.groups.length;
+        state.groupIndex = ((state.groupIndex + dir) % count + count) % count;
+
+        const items = itemsFor(state.groups[state.groupIndex], state.query);
+        state.items = items;
+        state.pinned = items.length === 0;
+        panel.active = 0;
+        paintRows(items);
+        panel.title.textContent = state.groups[state.groupIndex].name;
+        placePanel(state.target);
+    }
+
+    function insertHelper(item) {
+        if (!panel || !panel.state) return;
+        const state = panel.state;
+        const target = state.target;
+        const before = state.before;
+
+        suppressOnce = true;
+        hideSuggest();
+
+        const isField = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+        if (isField) {
+            EX.trigger.insertIntoField(target, before.start, before.end, item.text);
+            if (item.back) {
+                const caret = before.start + item.text.length - item.back;
+                try {
+                    target.setSelectionRange(caret, caret);
+                } catch (err) {
+                    /* some inputs disallow selection */
+                }
+            }
+            return;
+        }
+
+        EX.trigger.insertIntoEditable(before.node, before.start, before.end, item.text);
+        if (item.back) EX.trigger.moveCaretBack(item.back);
     }
 
     async function choose(index) {
         if (!panel || !panel.state) return;
         const state = panel.state;
-        const snippet = state.matches[index];
-        if (!snippet) return;
+        const item = state.items[index];
+        if (!item) return;
+
+        if (item.kind === "helper") {
+            insertHelper(item);
+            return;
+        }
 
         suppressOnce = true;
         const anchor = EX.trigger.caretRectFor(state.target);
         hideSuggest();
 
         try {
-            await start(state.target, state.before, snippet, "", anchor);
+            await start(state.target, state.before, item.snippet, "", anchor);
         } catch (err) {
             console.warn("[Expand] expansion failed", err);
         }
@@ -296,7 +393,7 @@
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (formOpen) return;
 
-        const target = event.target;
+        const target = deepTarget(event);
         const open = !!(panel && panel.state);
         if (!open && !EX.trigger.isEditable(target)) return;
         if (!open && EX.trigger.hostBlocked(location.hostname, settings.excludedHosts)) return;
@@ -320,7 +417,13 @@
                 hideSuggest();
                 return;
             }
-            if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Home" || event.key === "End") {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                event.preventDefault();
+                event.stopPropagation();
+                cycleGroup(event.key === "ArrowRight" ? 1 : -1);
+                return;
+            }
+            if (event.key === "Home" || event.key === "End") {
                 hideSuggest();
                 return;
             }
@@ -355,7 +458,7 @@
 
     window.addEventListener("input", (event) => {
         if (event.isComposing) return;
-        refresh(event.target);
+        refresh(deepTarget(event));
     }, true);
 
     window.addEventListener("mousedown", (event) => {
@@ -367,7 +470,7 @@
     window.addEventListener("focusout", () => {
         setTimeout(() => {
             if (!panel || !panel.state) return;
-            if (!EX.trigger.isEditable(document.activeElement)) hideSuggest();
+            if (!EX.trigger.isEditable(deepActive())) hideSuggest();
         }, 0);
     }, true);
 

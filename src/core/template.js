@@ -281,6 +281,64 @@
         }
     }
 
+    const HELPERS = [
+        { tag: "fill", label: "{{fill:Name}}", detail: "ask for a value when expanding", text: "{{fill:Name}}", back: 0, keys: "fill ask value field input" },
+        { tag: "fill", label: "{{fill:Name|default}}", detail: "text field with a default", text: "{{fill:Name|default}}", back: 0, keys: "fill default preset" },
+        { tag: "fill", label: "{{fill:Name|select:A, B}}", detail: "dropdown menu, first option is default", text: "{{fill:Name|select:A, B}}", back: 0, keys: "fill select menu options dropdown" },
+        { tag: "fill", label: "{{fill:Name|checkbox}}", detail: "x when ticked, empty when not", text: "{{fill:Name|checkbox}}", back: 0, keys: "fill checkbox tick bool" },
+        { tag: "fill", label: "{{fill:Name|date}}", detail: "date picker, ISO value", text: "{{fill:Name|date}}", back: 0, keys: "fill date picker" },
+        { tag: "date", label: "{{date:MMMM D, YYYY}}", detail: "formatted date", text: "{{date:MMMM D, YYYY}}", back: 0, keys: "date today" },
+        { tag: "time", label: "{{time:HH:mm}}", detail: "clock time", text: "{{time:HH:mm}}", back: 0, keys: "time clock now" },
+        { tag: "clip", label: "{{clipboard}}", detail: "clipboard contents at expansion time", text: "{{clipboard}}", back: 0, keys: "clipboard paste" },
+        { tag: "cursor", label: "{{cursor}}", detail: "caret lands here after insert", text: "{{cursor}}", back: 0, keys: "cursor caret position" },
+        { tag: "uuid", label: "{{uuid}}", detail: "fresh random id", text: "{{uuid}}", back: 0, keys: "uuid id guid" },
+        { tag: "random", label: "{{random:a,b,c}}", detail: "one of the options", text: "{{random:a,b,c}}", back: 0, keys: "random pick choose" },
+        { tag: "include", label: "{{snippet:;sig}}", detail: "inline another snippet", text: "{{snippet:;sig}}", back: 0, keys: "snippet include inline nest" },
+        { tag: "set", label: "{{set total = 2 + 3}}", detail: "store a variable for later tokens", text: "{{set total = 2 + 3}}", back: 0, keys: "set variable store" },
+        { tag: "print", label: "{{= 2 + 3}}", detail: "print an expression", text: "{{= }}", back: 3, keys: "print expression equals" },
+        { tag: "if", label: "{{if x > 5}}…{{else}}…{{/if}}", detail: "conditional block, {{elseif}} also works", text: "{{if }}{{else}}{{/if}}", back: 17, keys: "if else conditional branch elseif" },
+    ];
+
+    const FN_HELPERS = [
+        { tag: "money", label: "money(n)", detail: "2 decimals, thousands split", text: "money()", back: 1, keys: "money format currency" },
+        { tag: "num", label: "num(x)", detail: "string to number", text: "num()", back: 1, keys: "num number parse" },
+        { tag: "str", label: "str(x)", detail: "number to string", text: "str()", back: 1, keys: "str string" },
+        { tag: "upper", label: "upper(s)", detail: "shout it", text: "upper()", back: 1, keys: "upper uppercase" },
+        { tag: "lower", label: "lower(s)", detail: "quiet it", text: "lower()", back: 1, keys: "lower lowercase" },
+        { tag: "cap", label: "cap(s)", detail: "capitalize first letter", text: "cap()", back: 1, keys: "cap capitalize" },
+        { tag: "trim", label: "trim(s)", detail: "strip surrounding spaces", text: "trim()", back: 1, keys: "trim whitespace" },
+        { tag: "len", label: "len(s)", detail: "length", text: "len()", back: 1, keys: "len length count" },
+        { tag: "round", label: "round(n, d)", detail: "round to d decimals", text: "round(, )", back: 3, keys: "round decimals" },
+        { tag: "min", label: "min(a, b, ...)", detail: "smallest value", text: "min()", back: 1, keys: "min smallest" },
+        { tag: "max", label: "max(a, b, ...)", detail: "largest value", text: "max()", back: 1, keys: "max largest" },
+        { tag: "today", label: "today(fmt)", detail: "formatted date inside expressions", text: "today()", back: 1, keys: "today date now" },
+        { tag: "addDays", label: "addDays(n, fmt)", detail: "date n days from now", text: "addDays()", back: 1, keys: "adddays date offset due" },
+        { tag: "contains", label: "contains(a, b)", detail: "true when a includes b", text: "contains()", back: 1, keys: "contains includes" },
+        { tag: "startsWith", label: "startsWith(a, b)", detail: "true when a begins with b", text: "startsWith()", back: 1, keys: "startswith begins" },
+        { tag: "endsWith", label: "endsWith(a, b)", detail: "true when a ends with b", text: "endsWith()", back: 1, keys: "endswith ends" },
+        { tag: "replace", label: "replace(s, a, b)", detail: "swap a for b in s", text: "replace()", back: 1, keys: "replace swap substitute" },
+        { tag: "repeat", label: "repeat(s, n)", detail: "s, n times", text: "repeat()", back: 1, keys: "repeat duplicate" },
+        { tag: "pad2", label: "pad2(n)", detail: "zero-pad to two digits", text: "pad2()", back: 1, keys: "pad2 pad zero" },
+    ];
+
+    function matchHelpers(query, list) {
+        const q = String(query || "").trim().toLowerCase();
+        const all = list || [];
+        if (!q) return all.slice();
+        const scored = [];
+        for (const helper of all) {
+            const hay = (helper.label + " " + helper.tag + " " + (helper.keys || "")).toLowerCase();
+            const words = hay.split(/[^a-z0-9]+/).filter(Boolean);
+            let rank = -1;
+            if (words.some((word) => word.startsWith(q))) rank = 0;
+            else if (hay.includes(q)) rank = 1;
+            if (rank < 0) continue;
+            scored.push({ helper: helper, rank: rank });
+        }
+        scored.sort((a, b) => a.rank - b.rank);
+        return scored.map((hit) => hit.helper);
+    }
+
     EX.template = {
         cursorMark: CURSOR,
         render: render,
@@ -288,5 +346,8 @@
             return fillDefs(compile(src, resolve));
         },
         parseFillTag: parseFillTag,
+        HELPERS: HELPERS,
+        FN_HELPERS: FN_HELPERS,
+        matchHelpers: matchHelpers,
     };
 })(typeof globalThis !== "undefined" ? globalThis : this);

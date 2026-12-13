@@ -201,6 +201,10 @@ check("suggest limit", EX.trigger.suggest(pool, "a", 2).length <= 2, true);
 checkDeep("trigger window anchored", EX.trigger.triggerWindow({ word: "abc;sig", start: 4 }), { query: "sig", start: 7, anchored: true });
 checkDeep("trigger window plain", EX.trigger.triggerWindow({ word: "sig", start: 6 }), { query: "sig", start: 6, anchored: false });
 checkDeep("trigger window just ;", EX.trigger.triggerWindow({ word: ";", start: 0 }), { query: "", start: 0, anchored: true });
+checkDeep("helper fn match", EX.template.matchHelpers("mo", EX.template.FN_HELPERS).map((h) => h.tag), ["money"]);
+checkDeep("helper token match", EX.template.matchHelpers("date", EX.template.HELPERS).map((h) => h.tag), ["fill", "date"]);
+check("helper browse all", EX.template.matchHelpers("", EX.template.FN_HELPERS).length, 19);
+check("helper rank order", EX.template.matchHelpers("round", EX.template.FN_HELPERS)[0].tag, "round");
 
 check("host block exact", EX.trigger.hostBlocked("github.com", "github.com"), true);
 check("host block suffix", EX.trigger.hostBlocked("gist.github.com", "github.com"), true);
