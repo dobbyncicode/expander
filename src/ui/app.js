@@ -748,7 +748,7 @@
         hosts.value = EX.store.settings().excludedHosts || "";
         hosts.addEventListener("input", () => EX.store.setSetting("excludedHosts", hosts.value));
 
-        const file = el("input", { type: "file", accept: "application/json,.json", style: "display:none" });
+        const file = el("input", { type: "file", accept: "application/json,.json", hidden: true });
         file.addEventListener("change", async () => {
             const picked = file.files && file.files[0];
             if (!picked) return;
