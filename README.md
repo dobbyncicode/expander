@@ -31,7 +31,7 @@ Suggestions can be turned off in Settings ("Suggest snippets while typing") — 
 python3 -m http.server 8080
 ```
 
-Open http://localhost:8080. First run seeds a small demo library you can edit or delete.
+Open http://localhost:8080. First run seeds a small demo library you can edit or delete. **Docs** in the sidebar is a full in-app guide to the snippet language — conditions, math, fill-ins, the works.
 
 ## Install the extension
 

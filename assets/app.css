@@ -73,6 +73,144 @@ button {
     min-height: 0;
 }
 
+.docs-pane {
+    display: none;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.shell.docs-mode {
+    grid-template-columns: 210px minmax(0, 1fr);
+}
+
+.shell.docs-mode .list-pane,
+.shell.docs-mode .detail {
+    display: none;
+}
+
+.shell.docs-mode .docs-pane {
+    display: flex;
+    flex-direction: column;
+    grid-column: 2;
+    min-height: 0;
+}
+
+.docs-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 20px 34px 40px;
+}
+
+.docs-inner {
+    max-width: 730px;
+    margin: 0 auto;
+}
+
+.docs-lead {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+.docs-inner h2 {
+    margin: 24px 0 8px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--ink);
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+
+.docs-inner section:first-child h2 {
+    margin-top: 0;
+    border-top: 0;
+    padding-top: 0;
+}
+
+.docs-inner p {
+    margin: 0 0 10px;
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: var(--ink);
+}
+
+.docs-inner code {
+    padding: 1px 5px;
+    border-radius: 2px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    font: 11px var(--mono);
+    white-space: nowrap;
+}
+
+.docs-inner pre {
+    margin: 8px 0 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--panel-2);
+    font: 11.5px/1.7 var(--mono);
+    overflow-x: auto;
+}
+
+.docs-inner pre code {
+    padding: 0;
+    border: 0;
+    background: none;
+    white-space: pre;
+}
+
+.docs-inner table {
+    width: 100%;
+    margin: 8px 0 12px;
+    border-collapse: collapse;
+    font-size: 12px;
+}
+
+.docs-inner th,
+.docs-inner td {
+    padding: 4px 8px 4px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: top;
+}
+
+.docs-inner th {
+    color: var(--muted);
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    font-weight: 500;
+}
+
+.docs-inner .tip {
+    color: var(--muted);
+    font-size: 11.5px;
+}
+
+.docs-inner kbd {
+    padding: 1px 5px;
+    border: 1px solid var(--line-strong);
+    border-bottom-width: 2px;
+    border-radius: 3px;
+    background: var(--panel-2);
+    font: 10.5px var(--mono);
+}
+
+.nav-head.reference {
+    margin-top: 14px;
+}
+
+.docs-link {
+    width: 100%;
+}
+
+.docs-link.active {
+    background: var(--panel-2);
+    color: var(--ink);
+}
+
 /* ---------- sidebar ---------- */
 
 .sidebar {

@@ -9,6 +9,7 @@
         search: "",
         sort: "recent",
         addingFolder: false,
+        view: "library",
     };
 
     const $ = (selector, scope) => (scope || document).querySelector(selector);
@@ -76,13 +77,20 @@
     /* ---------- sidebar ---------- */
 
     function navRow(id, label, count) {
-        const row = el("button", { class: "nav-row" + (state.filter === id ? " active" : ""), type: "button" });
+        const active = state.view === "library" && state.filter === id;
+        const row = el("button", { class: "nav-row" + (active ? " active" : ""), type: "button" });
         row.dataset.filter = id;
         row.append(el("span", { class: "nav-name", text: label }), el("span", { class: "nav-count", text: String(count) }));
         row.addEventListener("click", () => {
+            /* --- [ ! ] - rebuilding the nav here breaks double-click rename - */
+            const backFromDocs = state.view === "docs";
             state.filter = id;
-            paintActiveFilter();
-            renderList();
+            state.view = "library";
+            if (backFromDocs) renderAll();
+            else {
+                paintActiveFilter();
+                renderList();
+            }
         });
         return row;
     }
@@ -1102,7 +1110,7 @@
             ["{{clipboard}}", "Whatever is on the clipboard when it expands."],
             ["{{cursor}}", "Where the caret lands after insertion."],
             ["{{uuid}} / {{random:a,b,c}}", "Fresh id, or one of the options."],
-            ["{{snippet:;sig}}", "Inline another snippet."],
+            ["{{snippet:;other}}", "Inline another snippet \u2014 use its whole abbreviation, semicolon included."],
             ["{{set total = 2 + 3}}", "Store a variable for later tokens."],
             ["{{= total * 2}}", "Print an expression."],
             ["{{if hours > 20}} ... {{else}} ... {{/if}}", "Conditional blocks, {{elseif}} also works."],
@@ -1125,7 +1133,8 @@
             el("h3", { class: "help-h", text: "Snippet language" }),
             list,
             el("h3", { class: "help-h", text: "Triggers" }),
-            el("p", { class: "help-note", text: "Abbreviations expand on the delimiter that ends the word: space, tab, enter, or punctuation. Fill-ins show a small form, then the whole block lands. Case-sensitive matching is off unless a snippet says otherwise." })
+            el("p", { class: "help-note", text: "Abbreviations expand on the delimiter that ends the word: space, tab, enter, or punctuation. Fill-ins show a small form, then the whole block lands. Case-sensitive matching is off unless a snippet says otherwise." }),
+            el("p", { class: "help-note", text: "The long version \u2014 conditions, math, the toolbox \u2014 lives under Docs in the sidebar." })
         );
 
         const modal = openModal({ title: "Syntax guide", content: content, wide: true, actions: [button("Close", () => modal.close())] });
@@ -1163,9 +1172,103 @@
         renderList();
         renderDetail();
         updateStatus();
+        const docsMode = state.view === "docs";
+        $(".shell").classList.toggle("docs-mode", docsMode);
+        $("#docs").hidden = !docsMode;
+        $("#open-docs").classList.toggle("active", docsMode);
+    }
+
+    function openDocs() {
+        state.view = "docs";
+        renderDocs();
+        renderAll();
+    }
+
+    /* ---------- docs ---------- */
+
+    let docsBuilt = false;
+
+    function docsHTML() {
+        const helperRows = EX.template.HELPERS.concat(EX.template.FN_HELPERS)
+            .map((h) => "<tr><td><code>" + h.label + "</code></td><td>" + h.detail + "</td></tr>")
+            .join("");
+
+        return [
+            {
+                h: "A snippet is a block of text with blanks",
+                html:
+                    '<p>You write the block once. In the middle you leave holes. On any page you type the snippet\u2019s <strong>abbreviation</strong>, and Expand swaps the abbreviation for the whole block with the holes filled in.</p>' +
+                    '<p>Typing <code>;sig</code> and pressing space drops in the signature. The semicolon is a search key, not a rule: type just <code>sig</code> and a list appears as you type \u2014 pick with \u2191\u2193, insert with <kbd>Tab</kbd>, back out with <kbd>Esc</kbd>. Typing the full abbreviation and a space works too.</p>',
+            },
+            {
+                h: "Fill-ins: the blanks",
+                html:
+                    "<p><code>{{fill:Client}}</code> is a blank. When the snippet expands, a small form opens; fill it, press Enter, and the value lands everywhere that blank appears.</p>" +
+                    '<pre>{{fill:Client}}              a blank labelled Client\n{{fill:Client|Acme}}        same, but "Acme" if you just press Enter\n{{fill:Plan|select:Basic, Pro}}   a dropdown menu\n{{fill:Paid|checkbox}}      "x" when ticked, nothing when not\n{{fill:Due|date}}           a date picker</pre>' +
+                    '<p class="tip">One form covers the whole snippet \u2014 the same blank used twice asks once.</p>',
+            },
+            {
+                h: "Blanks that fill themselves",
+                html:
+                    "<p>Some tokens don\u2019t ask you anything:</p>" +
+                    '<pre>{{date:MMM D, YYYY}}     today, shaped by the tokens after the colon\n{{time:HH:mm}}           the clock right now\n{{clipboard}}            whatever you copied just before expanding\n{{cursor}}               where the caret lands after inserting\n{{uuid}}                 a fresh random id\n{{random:a,b,c}}         picks one of the options</pre>' +
+                    '<p>Date shapes: <code>YYYY YY MMMM MMM MM M DD D ddd dddd HH hh mm ss A a</code>. <code>{{cursor}}</code> is useful when the snippet ends with a list \u2014 the caret waits where you actually want to keep typing.</p>',
+            },
+            {
+                h: "Reuse another snippet",
+                html:
+                    "<p><code>{{snippet:;other}}</code> runs a different snippet right there, fills and all. Write your signature once, then include it at the bottom of longer emails.</p>" +
+                    '<p class="tip">Use the whole abbreviation exactly as it is \u2014 semicolon included. In the body editor, typing <code>{{snippet:</code> autocompletes abbreviations from your library.</p>',
+            },
+            {
+                h: "Math, and names for values",
+                html:
+                    "<p><code>{{= 2 + 3}}</code> prints <code>5</code>. Inside those braces you can add, subtract, multiply (<code>*</code>), divide, round, and compare (<code>&gt;</code>, <code>&lt;=</code>, <code>==</code>), and chain with <code>&amp;&amp;</code> (and) / <code>||</code> (or).</p>" +
+                    "<p>Fills come out as text, so hand them to <code>num()</code> before doing math. <code>{{set}}</code> gives a value a name you can reuse below:</p>" +
+                    "<pre>{{set subtotal = num(Hours) * num(Rate)}}\nSubtotal: {{= money(subtotal)}}</pre>" +
+                    '<p class="tip"><code>money()</code> formats with two decimals and thousand separators: 24000 becomes 24,000.00.</p>',
+            },
+            {
+                h: "If / else: a yes-or-no fork",
+                html:
+                    "<p>A condition is a question with a yes-or-no answer. When the snippet expands, Expand answers the question once and keeps only the matching block.</p>" +
+                    "<pre>{{if num(Hours) > 20}}\nPriority billing, net 7.\n{{else}}\nStandard billing, net 30.\n{{/if}}</pre>" +
+                    "<p>The blocks can span several lines \u2014 everything between <code>{{if}}</code> and <code>{{else}}</code> is the yes branch, everything after <code>{{else}}</code> is the no branch. Chain more questions with <code>{{elseif}}</code>:</p>" +
+                    "<pre>{{if total > 5000}}\n10% discount\n{{elseif total > 1000}}\n5% discount\n{{else}}\nno discount\n{{/if}}</pre>" +
+                    '<p class="tip">A fill that only appears inside a question \u2014 like Rate above \u2014 still gets its own field in the form. The form is built from the whole body, not just the parts you can see.</p>',
+            },
+            {
+                h: "Putting it together",
+                html:
+                    "<p>The seeds in the library use all of this. This is <code>;quote</code> \u2014 names for values, a fill, math, and a discount fork:</p>" +
+                    "<pre>{{set subtotal = num(Hours) * num(Rate)}}\nQuote \u2014 {{fill:Client}}\n\n{{fill:Hours|10}} hours at {{= money(rate)}}/hour\n{{if subtotal > 1500}}\nVolume discount (10%): -{{= money(subtotal * 0.1)}}\nTotal: {{= money(subtotal * 0.9)}}\n{{else}}\nTotal: {{= money(subtotal)}}\n{{/if}}\n\nValid for 30 days.</pre>" +
+                    '<p class="tip">Type <code>;quote</code> beside the editor to see it produce the real thing.</p>',
+            },
+        ];
+    }
+
+    function renderDocs() {
+        if (docsBuilt) return;
+        docsBuilt = true;
+
+        const sections = docsHTML()
+            .map((section) => '<section><h2>' + section.h + "</h2>" + section.html + "</section>")
+            .join("");
+
+        $("#docs-scroll").innerHTML =
+            '<div class="docs-inner">' +
+            '<p class="docs-lead">Everything a snippet body can do, in one page. Copy any block into a snippet of your own and try it in the panel beside the editor.</p>' +
+            sections +
+            '<h2>The toolbox</h2>' +
+            '<table><thead><tr><th>Call</th><th>What it does</th></tr></thead><tbody>' +
+            EX.template.HELPERS.concat(EX.template.FN_HELPERS).map((h) => "<tr><td><code>" + h.label + "</code></td><td>" + h.detail + "</td></tr>").join("") +
+            "</tbody></table>" +
+            '<p class="tip">The body editor autocompletes all of it: type <code>{{</code> for tokens, <code>{{= </code> for functions, <code>{{snippet:</code> to complete an abbreviation.</p>' +
+            "</div>";
     }
 
     function newSnippet() {
+        state.view = "library";
         const folderId = state.filter !== "all" && state.filter !== "fav" ? state.filter : null;
         const snippet = EX.store.createSnippet({ name: "Untitled snippet", abbr: "", folderId: folderId });
         state.selectedId = snippet.id;
@@ -1203,8 +1306,11 @@
 
         $("#search").addEventListener("input", (event) => {
             state.search = event.target.value;
-            renderList();
+            if (state.view === "docs") state.view = "library";
+            renderAll();
         });
+
+        $("#open-docs").addEventListener("click", openDocs);
 
         $("#sort").addEventListener("change", (event) => {
             state.sort = event.target.value;
