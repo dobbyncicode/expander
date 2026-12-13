@@ -1206,7 +1206,8 @@
         return [
             {
                 id: "start",
-                h: "Start: triggering and abbreviations",
+                g: "Basics",
+                h: "How expansion works",
                 html:
                     "<p>Two ways to expand — same result:</p>" +
                     bullets([
@@ -1218,7 +1219,8 @@
             },
             {
                 id: "anatomy",
-                h: "Anatomy: what happens on expansion",
+                g: "Basics",
+                h: "What's in a body",
                 html:
                     table(["In the body", "Kind", "Does"], [
                         ["Plain text", "Literal", "Copied exactly, newlines included"],
@@ -1226,7 +1228,7 @@
                         [code("{{set x = …}}"), "Assignment", "Stores a value, prints nothing"],
                         [code("{{if}} {{elseif}} {{else}} {{/if}}"), "Control", "Keeps one section, drops the rest"],
                     ]) +
-                    "<ol><li>Includes are spliced in first (their fills/sets become part of this body).</li>" +
+                    "<ol><li>Included snippets are pasted in first — their blanks and names become part of this body.</li>" +
                     "<li>The form is built from the <strong>whole</strong> body — untaken branches included.</li>" +
                     "<li>Body evaluates top to bottom: sets store, conditions choose, tokens print.</li>" +
                     "<li>Any error (unknown variable/function/snippet, unclosed tag) aborts — nothing is inserted.</li></ol>" +
@@ -1234,7 +1236,8 @@
             },
             {
                 id: "fills",
-                h: "Fill-ins",
+                g: "Values",
+                h: "Blanks you fill in",
                 html:
                     pre("{{fill:Name|modifier}}   Name = label + variable name  ·  modifier = field type") +
                     table(["Syntax", "Field", "Answer stored"], [
@@ -1260,7 +1263,8 @@
             },
             {
                 id: "tokens",
-                h: "Self-filling tokens",
+                g: "Values",
+                h: "Blanks that fill themselves",
                 html:
                     table(["Token", "Prints"], [
                         [code("{{date:YYYY-MM-DD}}"), "Today, in your shape"],
@@ -1290,7 +1294,8 @@
             },
             {
                 id: "variables",
-                h: "Variables: {{set}}",
+                g: "Values",
+                h: "Names for values ({{set}})",
                 html:
                     pre("{{set name = expression}}     store, prints nothing\n{{= name}}                    print it later") +
                     "<h3>Names</h3>" +
@@ -1305,7 +1310,7 @@
                         ["Fill answer", "From line 1 — every fill is already a variable. <code>{{= upper(Client)}}</code> needs no <code>{{set}}</code>"],
                         [code("{{set x = …}}"), "From its own line downward only"],
                         ["Set in an included snippet", "From the include point downward"],
-                        ["Set inside a branch", "Only if that branch was taken (see Scope)"],
+                        ["Set inside a branch", "Only if that branch was taken — see “Where a name works” below"],
                     ]) +
                     pair(
                         "Recommended pattern: alias fills to lowercase names",
@@ -1313,12 +1318,12 @@
                         "Prints (10 / 120)",
                         "10 120\n\n\nTotal: 1,200.00"
                     ) +
-                    "<h3>Scope and order — one flat scope, strict top-to-bottom</h3>" +
+                    "<h3>Where a name works — one shared list, strict top-to-bottom</h3>" +
                     bullets([
                         "<strong>Use before its <code>{{set}}</code> line</strong> → <code>unknown variable</code> error, expansion aborted. (Unless a fill has the exact same name.)",
                         "<strong>Reassignment overwrites from that line on.</strong> Text already printed keeps the old value:",
-                        "<strong>No block scope:</strong> a variable set inside a taken branch still exists after <code>{{/if}}</code>. Set in a dropped branch → does not exist after it → using it errors.",
-                        "<strong>Includes share the scope:</strong> sets inside the included body run at the include point and persist below it. Name collisions overwrite.",
+                        "<strong>Names set inside a taken branch stay available after <code>{{/if}}</code>.</strong> Set in a dropped branch → name was never created → using it after the block errors.",
+                        "<strong>Includes share the same names:</strong> a name set inside the included body runs at the include point and is still there below it. Same name twice → later value overwrites.",
                     ]) +
                     pre("{{= Client}}                              acme\n{{set Client = upper(Client)}}\n{{= Client}}                              ACME") +
                     "<h3>Types a variable can hold</h3>" +
@@ -1332,14 +1337,15 @@
                     bullets([
                         "<strong>Self-assigning a fill name creates no field:</strong> <code>{{set Hours = num(Hours)}}</code> alone → the scanner treats Hours as already-defined, so no Hours field is made and rendering then fails on the unknown variable. Fix: alias (<code>{{set hours = num(Hours)}}</code>) or add an explicit <code>{{fill:Hours}}</code>.",
                         "<strong>Every bare name in an expression is a potential fill.</strong> Names that are already set variables, function names, <code>true/false/null</code>, or inside string literals are skipped; anything else gets a text field. Rename with <code>{{set}}</code> to stop a name becoming a field.",
-                        "<strong>A set inside a dropped branch never ran</strong> — see Scope. Set shared values before the block, unconditionally.",
+                        "<strong>A set inside a dropped branch never ran</strong> — see “Where a name works” above. Set shared values before the block, unconditionally.",
                     ]),
             },
             {
                 id: "numbers",
-                h: "Numbers: num() and conversion",
+                g: "Values",
+                h: "Numbers and num()",
                 html:
-                    "<p>One line definition: <code>num(x)</code> = <code>Number(x)</code> if that is finite, otherwise <code>0</code>. It is the only text-to-number helper. It does <strong>not</strong> handle everything — most operators convert on their own; the table shows where <code>num()</code> is actually required.</p>" +
+                    "<p>Short version: <code>num(x)</code> reads x as a number; if that fails — or the result is endless (<code>Infinity</code>) — the answer is <code>0</code>. It is the only text-to-number helper, and it does <strong>not</strong> cover everything: most operators convert text to numbers on their own. The tables show where <code>num()</code> is actually required.</p>" +
                     "<h3><code>num()</code> input → output</h3>" +
                     table(["Input", "num() gives", "Why"], [
                         [code('""'), "0", "Empty/blank text → 0"],
@@ -1350,7 +1356,7 @@
                         [code('"0x10"'), "16", "Hex parses"],
                         [code('".5"'), "0.5", ""],
                         [code('"08"'), "8", ""],
-                        [code('"Infinity"'), "0", "Non-finite → 0"],
+                        [code('"Infinity"'), "0", "Endless → 0"],
                         [code('"-3"'), "-3", ""],
                         ["true / null", "1 / 0", "Number(true)=1, Number(null)=0"],
                         ["A number", "Unchanged", ""],
@@ -1358,17 +1364,17 @@
                     "<h3>Where conversion happens without num()</h3>" +
                     table(["Operation on text \"10\"", "Result", "num() needed?"], [
                         [code('"10" + 5'), code('"105"') + " — concatenation", "<strong>Yes</strong> — the one arithmetic trap"],
-                        [code('"10" - 5'), "5", "No — <code>-</code> coerces"],
-                        [code('"10" * "2"'), "20", "No — coerces"],
-                        [code('"10" / 4'), "2.5", "No — coerces, real division"],
-                        [code('-"5"'), "-5", "No — unary minus coerces"],
-                        [code('"abc" * 2'), code("NaN") + " printed literally", "Yes, to sanitise garbage to 0"],
+                        [code('"10" - 5'), "5", "No — minus converts on its own"],
+                        [code('"10" * "2"'), "20", "No — converts on its own"],
+                        [code('"10" / 4'), "2.5", "No — converts on its own, real division"],
+                        [code('-"5"'), "-5", "No — minus sign converts on its own"],
+                        [code('"abc" * 2'), code("NaN") + " printed literally", "Yes — turns garbage into 0 instead of NaN"],
                         [code('"10" == 10'), "true", "No — <code>==</code> compares numerically when both sides look numeric"],
                         [code('"10" > "9"'), "false — alphabetical (“1” &lt; “9”)", "<strong>Yes</strong> for numeric comparisons: <code>num(a) &gt; num(b)</code>"],
                         [code('"10" > 9'), "false — mixed types also compare as text", "<strong>Yes</strong>"],
-                        [code('money("abc")'), code("NaN") + " — no finite guard in money()", "Yes first: <code>money(num(x))</code>"],
+                        [code('money("abc")'), code("NaN") + " — money() does no such check", "Yes first: <code>money(num(x))</code>"],
                         [code('money("")'), "0.00", "No — empty happens to be 0"],
-                        [code('{{if "0"}}'), "Taken — text is truthy", "<strong>Yes</strong> to test zero: <code>{{if num(x)}}</code>"],
+                        [code('{{if "0"}}'), "Taken — any text counts as yes", "<strong>Yes</strong> to test zero: <code>{{if num(x)}}</code>"],
                     ]) +
                     bullets([
                         "<strong>Silent zero:</strong> blank, misspelled, or comma-formatted numbers all become 0 through <code>num()</code> — totals quietly read 0.00. Check the exact field name/case first.",
@@ -1380,19 +1386,20 @@
                         ["Arithmetic", code("+  -  *  /  %  **"), "<code>%</code> remainder · <code>**</code> power, right-associative (<code>2 ** 3 ** 2</code> = 512)"],
                         ["Compare", code("==  !=  <  <=  >  >="), "See conversion table above"],
                         ["Logic", code("&&  ||  !"), "AND / OR / NOT — results are true/false"],
-                        ["Other", code("( )  -x"), "Grouping · negation coerces to number"],
+                        ["Other", code("( )  -x"), "Grouping · minus sign makes a number"],
                     ]) +
-                    "<p>Precedence, tightest first: <code>**</code> → <code>* / %</code> → <code>+ -</code> → comparisons → <code>&amp;&amp;</code> → <code>||</code>. Parenthesise mixed logic.</p>" +
+                    "<p>Order when there are no parentheses, tightest first: <code>**</code> → <code>* / %</code> → <code>+ -</code> → comparisons → <code>&amp;&amp;</code> → <code>||</code>. Add parentheses when a condition mixes <code>&amp;&amp;</code> and <code>||</code>.</p>" +
                     bullets([
                         "<strong>Strings:</strong> single or double quotes; <code>\\n</code> <code>\\t</code> escapes; <code>+</code> concatenates (converting the other side to text).",
-                        "<strong>Truthiness:</strong> falsy = <code>false</code>, <code>null</code>, <code>0</code>, <code>\"\"</code>. Everything else truthy — including <code>\"0\"</code> and <code>\"false\"</code>.",
+                        "<strong>Yes/no in a condition:</strong> counts as no = <code>false</code>, <code>null</code>, <code>0</code>, <code>\"\"</code>. Everything else counts as yes — including the text <code>\"0\"</code> and <code>\"false\"</code>.",
                         "<strong>Printing:</strong> text as-is · number as-is · boolean <code>true/false</code> · <code>null</code> prints empty.",
-                        "<strong>Not available:</strong> ternary <code>?:</code>, <code>Math.</code> namespace, loops, user functions. Use <code>{{if}}</code> for choices.",
+                        "<strong>Not available:</strong> ternary <code>?:</code>, <code>Math.</code>-style names, loops, your own functions. Use <code>{{if}}</code> for choices.",
                     ]),
             },
             {
                 id: "functions",
-                h: "Function toolbox (all of them)",
+                g: "Values",
+                h: "Ready-made functions",
                 html:
                     bullets(["Unknown function name → expansion aborts. Call with parentheses, comma-separated args. Text functions stringify their input (<code>upper(12)</code> → <code>\"12\"</code>)."]) +
                     table(["Call", "Example → result"], [
@@ -1419,7 +1426,8 @@
             },
             {
                 id: "conditionals",
-                h: "Conditionals: {{if}} / {{elseif}} / {{else}}",
+                g: "Choices and reuse",
+                h: "If / else: choosing which text lands",
                 html:
                     pair(
                         "Body",
@@ -1446,7 +1454,8 @@
             },
             {
                 id: "includes",
-                h: "Including: {{snippet:abbr}}",
+                g: "Choices and reuse",
+                h: "Reuse another snippet",
                 html:
                     pair(
                         "Body",
@@ -1456,14 +1465,15 @@
                     ) +
                     bullets([
                         "<strong>Reference:</strong> write the target's abbreviation. Leading punctuation optional both ways — <code>{{snippet:sig}}</code> finds <code>;sig</code>, <code>{{snippet:;sig}}</code> finds <code>sig</code>. Case-insensitive. Editor autocomplete (<code>{{snippet:</code>) inserts it exactly as stored.",
-                        "<strong>Spliced before parsing:</strong> target's fills join this form at this position; its sets run here and persist below (shared scope — collisions overwrite).",
+                        "<strong>Pasted in first, then read as part of this body:</strong> the other snippet's blanks join this form at this spot; its names run here and stay available below (same-name overwrite applies).",
                         "<strong>Nesting allowed</strong> to a small fixed depth. Self-include/cycle → <code>too deep (cycle?)</code> error. Unknown abbreviation → <code>unknown snippet</code> error. Both abort everything.",
                         "<strong>Formatted targets:</strong> formatting is the outer snippet's chip. Include formatted material only in formatted bodies.",
                     ]),
             },
             {
                 id: "formatted",
-                h: "Formatted snippets (HTML)",
+                g: "Choices and reuse",
+                h: "Formatted text",
                 html:
                     "<p>The <strong>Formatted</strong> chip switches the body from plain text to HTML. Tokens and fills work identically; only insertion differs:</p>" +
                     table(["Destination", "Result"], [
@@ -1474,11 +1484,12 @@
                     bullets([
                         "<strong>Allowed tags:</strong> p, div, br, b/strong, i/em, u, s, ul/ol/li, a (safe href only), h1–h3, code, pre, blockquote, hr, span. Scripts/styles/handlers stripped on insert.",
                         "<strong>Toolbar</strong> (Bold/Bullets/Link…) appears above the editor when on — wraps selection, no hand-written tags needed.",
-                        "<strong>Keep tokens in text content</strong>, not inside tag attributes. Fill answers are plain text after sanitising — don't type markup into fills.",
+                        "<strong>Keep tokens in text content</strong>, not inside tag attributes. Fill answers stay plain text — typing markup into a fill won't create formatting.",
                     ]),
             },
             {
                 id: "examples",
+                g: "Examples and help",
                 h: "Worked examples",
                 html:
                     "<h3>1 · Invoice — fills + math + condition</h3>" +
@@ -1512,7 +1523,8 @@
             },
             {
                 id: "troubleshooting",
-                h: "Troubleshooting + quick reference",
+                g: "Examples and help",
+                h: "Problems and quick list",
                 html:
                     table(["Symptom", "Fix"], [
                         ["Nothing expands on delimiter", "Exact abbreviation? Supported field? Site blocked in Settings? Try suggestion list (matches names too)"],
@@ -1523,7 +1535,7 @@
                         ["Blank lines around conditionals / sets", "Newlines beside tags are literal. Write tags tight against text"],
                         ["Form asks for a hidden-looking field", "Name used in <code>{{set}}</code>/<code>{{=}}</code>/<code>{{if}}</code> only. Intended — see Variables"],
                         ["unknown snippet / too deep", "Check abbreviation spelling (prefix tolerated); break include cycles"],
-                        ["Preview shows [Name]", "Try-it is a dry run; placeholders are normal. Real expansion asks on the form"],
+                        ["Preview shows [Name]", "The Try-it panel uses placeholders; a real expansion asks on the form"],
                         ["Caret in wrong place", "Exactly one <code>{{cursor}}</code>, where you want to keep typing"],
                         ["Tags visible / formatting lost", "Formatted chip off, or destination is plain (tags stripped by design)"],
                     ]) +
@@ -1531,7 +1543,7 @@
                         [code("{{fill:Name|default}}"), "Field with default (variants: select / checkbox / date — see Fill-ins)"],
                         [code("{{date:…}} {{time:…}}"), "Today / now, shaped (see Self-filling tokens)"],
                         [code("{{clipboard}} {{cursor}} {{uuid}} {{random:a,b}}"), "Clipboard · caret spot · fresh id · random pick"],
-                        [code("{{snippet:abbr}}"), "Another snippet spliced in place"],
+                        [code("{{snippet:abbr}}"), "Another snippet pasted in, in place"],
                         [code("{{set x = expr}}"), "Store value, print nothing (see Variables)"],
                         [code("{{= expr}}"), "Print expression (see Numbers + Functions)"],
                         [code("{{if c}}…{{elseif c2}}…{{else}}…{{/if}}"), "First true branch, else fallback"],
@@ -1540,26 +1552,169 @@
         ];
     }
 
+    let docsSections = [];
+    let docsObserver = null;
+
+    function docsSetActive(id) {
+        for (const link of document.querySelectorAll(".docs-toc a[data-doc]")) {
+            const on = link.dataset.doc === id;
+            link.classList.toggle("active", on);
+            if (on) link.setAttribute("aria-current", "true");
+            else link.removeAttribute("aria-current");
+        }
+    }
+
+    function docsObserve() {
+        if (docsObserver) docsObserver.disconnect();
+        const scroller = $("#docs-scroll");
+        if (!scroller || typeof IntersectionObserver === "undefined") return;
+        docsObserver = new IntersectionObserver(
+            (entries) => {
+                for (const entry of entries) {
+                    if (entry.isIntersecting) docsSetActive(entry.target.id.replace(/^docs-/, ""));
+                }
+            },
+            { root: scroller, rootMargin: "-12% 0px -72% 0px", threshold: 0 }
+        );
+        for (const section of document.querySelectorAll("#docs-scroll section[id]")) docsObserver.observe(section);
+    }
+
+    function docsHighlight(terms) {
+        const root = $(".docs-main");
+        if (!root || !terms.length) return;
+        const source = terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length).join("|");
+        const pattern = new RegExp("(?<![A-Za-z0-9_])(" + source + ")(?![A-Za-z0-9_])", "gi");
+        const probe = new RegExp("(?<![A-Za-z0-9_])(?:" + source + ")(?![A-Za-z0-9_])", "i");
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                if (!node.nodeValue || !probe.test(node.nodeValue)) return NodeFilter.FILTER_REJECT;
+                const parent = node.parentElement;
+                if (!parent || parent.closest("mark, script, style")) return NodeFilter.FILTER_REJECT;
+                return NodeFilter.FILTER_ACCEPT;
+            },
+        });
+        const nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        for (const node of nodes) {
+            const parts = node.nodeValue.split(pattern);
+            if (parts.length < 2) continue;
+            const frag = document.createDocumentFragment();
+            for (const part of parts) {
+                if (!part) continue;
+                if (terms.some((t) => part.toLowerCase() === t)) {
+                    const mark = document.createElement("mark");
+                    mark.className = "docs-mark";
+                    mark.textContent = part;
+                    frag.append(mark);
+                } else {
+                    frag.append(document.createTextNode(part));
+                }
+            }
+            node.replaceWith(frag);
+        }
+    }
+
+    function docsPaintMain(query) {
+        const scroller = $("#docs-scroll");
+        const keepScroll = scroller ? scroller.scrollTop : 0;
+        const terms = String(query || "").toLowerCase().split(/\s+/).filter(Boolean);
+        const matches = (section) => {
+            if (!terms.length) return true;
+            const hay = (section.h + " " + section.html.replace(/<[^>]*>/g, " ")).toLowerCase();
+            return terms.every((t) => hay.includes(t));
+        };
+        const visible = docsSections.filter(matches);
+
+        $(".docs-main").innerHTML =
+            '<p class="docs-lead">Start at the top the first time. After that, use Contents or search — sections are grouped by job: basics, values, choices and reuse, then examples and fixes.</p>' +
+            visible.map((s) => '<section id="docs-' + s.id + '"><h2>' + EX.trigger.escapeHTML(s.h) + "</h2>" + s.html + "</section>").join("");
+
+        if (terms.length) docsHighlight(terms);
+        if (scroller) scroller.scrollTop = keepScroll;
+        docsObserve();
+        return visible;
+    }
+
+    function docsApplySearch(query) {
+        const q = String(query || "").trim();
+        const visible = docsPaintMain(q);
+        const count = $("#docs-search-count");
+        if (count) count.textContent = q ? visible.length + (visible.length === 1 ? " matching section" : " matching sections") : "";
+
+        const visibleIds = new Set(visible.map((s) => s.id));
+        for (const link of document.querySelectorAll(".docs-toc a[data-doc]")) {
+            const li = link.closest("li");
+            if (li) li.style.display = visibleIds.has(link.dataset.doc) ? "" : "none";
+        }
+        for (const group of document.querySelectorAll(".docs-toc-group")) {
+            const any = [...group.querySelectorAll("a[data-doc]")].some((a) => visibleIds.has(a.dataset.doc));
+            group.style.display = any ? "" : "none";
+        }
+        if (!q) docsSetActive((visible[0] || {}).id || "");
+        return visible;
+    }
+
     function renderDocs() {
         if (docsBuilt) return;
         docsBuilt = true;
 
-        function esc(s) {
-            return EX.trigger.escapeHTML(s);
+        docsSections = docsHTML();
+        const groups = [];
+        for (const section of docsSections) {
+            let group = groups.find((g) => g.name === section.g);
+            if (!group) {
+                group = { name: section.g, items: [] };
+                groups.push(group);
+            }
+            group.items.push(section);
         }
 
-        const sections = docsHTML();
         const toc =
-            '<nav class="docs-toc"><div class="docs-toc-title">Contents</div><ol>' +
-            sections.map((s) => '<li><a href="#docs-' + s.id + '">' + esc(s.h) + "</a></li>").join("") +
-            "</ol></nav>";
-        const main =
-            '<div class="docs-main">' +
-            '<p class="docs-lead">Terse on purpose: definitions, tables, examples. Read top-to-bottom once; after that jump via Contents.</p>' +
-            sections.map((s) => '<section id="docs-' + s.id + '"><h2>' + esc(s.h) + "</h2>" + s.html + "</section>").join("") +
-            "</div>";
+            '<nav class="docs-toc" aria-label="Documentation contents">' +
+            '<div class="docs-toc-title">Contents</div>' +
+            '<div class="docs-search">' +
+            '<input id="docs-search" class="docs-search-input" type="search" placeholder="Search docs" aria-label="Search documentation" autocomplete="off" spellcheck="false">' +
+            '<div id="docs-search-count" class="docs-search-count"></div>' +
+            "</div>" +
+            groups
+                .map(
+                    (group) =>
+                        '<div class="docs-toc-group"><div class="docs-toc-group-title">' +
+                        EX.trigger.escapeHTML(group.name) +
+                        "</div><ol>" +
+                        group.items
+                            .map((s) => '<li><a href="#docs-' + s.id + '" data-doc="' + s.id + '">' + EX.trigger.escapeHTML(s.h) + "</a></li>")
+                            .join("") +
+                        "</ol></div>"
+                )
+                .join("") +
+            "</nav>";
+        const main = '<div class="docs-main"></div>';
 
         $("#docs-scroll").innerHTML = '<div class="docs-inner">' + toc + main + "</div>";
+        docsPaintMain("");
+
+        const input = $("#docs-search");
+        input.addEventListener("input", () => docsApplySearch(input.value));
+        input.addEventListener("keydown", (event) => {
+            if (event.key === "Enter") {
+                event.preventDefault();
+                const visible = docsApplySearch(input.value);
+                const first = visible[0];
+                if (first) {
+                    const target = document.getElementById("docs-" + first.id);
+                    if (target) target.scrollIntoView();
+                    docsSetActive(first.id);
+                }
+            } else if (event.key === "Escape") {
+                input.value = "";
+                docsApplySearch("");
+            }
+        });
+        for (const link of document.querySelectorAll(".docs-toc a[data-doc]")) {
+            link.addEventListener("click", () => docsSetActive(link.dataset.doc));
+        }
+        docsSetActive("start");
     }
 
     function newSnippet() {

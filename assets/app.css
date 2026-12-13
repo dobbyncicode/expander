@@ -157,6 +157,56 @@ button {
     text-decoration: underline;
 }
 
+.docs-toc a.active {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.docs-search {
+    margin-bottom: 6px;
+}
+
+.docs-search-input {
+    width: 100%;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 12.5px;
+}
+
+.docs-search-input:focus {
+    border-color: var(--accent);
+    outline: none;
+}
+
+.docs-search-count {
+    min-height: 14px;
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.docs-toc-group {
+    margin-top: 16px;
+}
+
+.docs-toc-group-title {
+    margin-bottom: 7px;
+    color: var(--muted);
+    font-size: 10.5px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+.docs-mark {
+    padding: 0 1px;
+    border-radius: 2px;
+    background: var(--accent);
+    color: var(--accent-ink);
+}
+
 .docs-inner section {
     scroll-margin-top: 16px;
 }
@@ -258,11 +308,8 @@ button {
         position: static;
     }
 
-    .docs-toc ol {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 4px 16px;
-        padding-left: 18px;
+    .docs-search {
+        max-width: 360px;
     }
 
     .docs-pair {
